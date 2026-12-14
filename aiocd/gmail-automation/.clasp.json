@@ -1,0 +1,6 @@
+{
+  "scriptId": "PASTE_SCRIPT_ID_HERE",
+  "rootDir": ".",
+  "scriptExtensions": [".gs"],
+  "filePushOrder": ["Config.gs", "Aiocd.gs", "Convert.gs", "Gemini.gs", "Main.gs"]
+}

@@ -1,0 +1,5 @@
+# Only the Apps Script code and manifest are uploaded by `clasp push`.
+# Tests, docs and anything else in this folder stay in git only.
+**/**
+!appsscript.json
+!*.gs

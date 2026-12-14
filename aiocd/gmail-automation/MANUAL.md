@@ -1,0 +1,321 @@
+# AIOCD Gmail Automation: User Manual
+
+This automation converts supplier invoice PDFs from Gmail into AIOCD-format CSV files, with no
+manual steps. It runs inside your Google account (Google Apps Script), so there is no server or
+computer to keep on.
+
+```
+Email with PDF lands in a company label (e.g. "Purchase Invoices/Cipla Invoice")
+      │  every 5 minutes
+      ▼
+Gemini AI reads the PDF (any layout, including scanned)
+      │
+      ▼
+AIOCD writer (the same code as the web converter) builds the H / T / F CSV
+      │
+      ├──► Google Drive:  AIOCD / CIPLA LTD / <invoice no>_aiocd.csv  (+ copy of the PDF)
+      └──► Log sheet:     one row per invoice: OK / REVIEW / NOT INVOICE / NO ITEMS / ERROR
+```
+
+---
+
+## 1. Features
+
+### Conversion
+- **Works on any invoice layout.** Gemini reads the page like a person does, so there are no
+  per-supplier rules to maintain. Scanned PDFs work too.
+- **Multi-page and multi-invoice PDFs.** Items that continue across pages are joined. A PDF that
+  contains several invoices gives one CSV per invoice.
+- **Fields extracted per item:** product name, pack, HSN, batch, expiry, MRP, PTR, PTS (rate),
+  billed qty, free qty, discount % and ₹ value, GST % and the printed taxable value.
+- **Fields extracted per invoice:** invoice number and date, seller name, GSTIN and city, buyer
+  GSTIN, IGST or not, taxable total and grand total.
+- **Identical AIOCD output to the web converter.** `Aiocd.gs` is a byte-for-byte copy of the
+  writer in `aiocd/app.html`, and a test checks that they stay identical.
+- **LOCAL or CENTRAL is decided automatically:** CENTRAL if IGST is charged or if the seller's
+  GSTIN state code differs from yours. You can force it per company.
+- **Box → strip conversion (GSK).** For suppliers that bill per box while you enter per strip,
+  the strips per box are read from the pack in the product name (`AUGMENTIN 625 DUO TAB 10X6` →
+  10). Qty and free are multiplied by it, and MRP, PTR and PTS are divided by it (kept to 4
+  decimals). The pack column becomes `10 strips/box`. This uses the same rule as the web
+  converter's GSK import. It's switched on per company with `packToStrips: true`, currently for
+  GSK only.
+- **Scheme → free goods (GSK).** A scheme discount is entered as free strips instead of a
+  discount %, the same way as the web converter's GSK import: free = round(strips × scheme %),
+  billed = strips − free, discount 0. For example, 50 strips with a 10% scheme becomes 45
+  billed + 5 free. If the invoice prints only the scheme amount in ₹, the % is calculated from
+  it. Separate zero-price free rows are added to the matching paid row (same batch) as free
+  quantity. Switched on with `schemeAsFree: true`, currently for GSK only.
+- **Only real invoices are converted.** Credit notes, statements, price lists and orders are
+  detected and skipped (logged as NOT INVOICE), never written as purchases.
+
+### Accuracy checks
+Every invoice is checked against its own printed numbers. If any check fails, the CSV is still
+written, but its name starts with `CHECK_` and the log row says **REVIEW**. The checks are:
+- Each row's **qty × rate − discount** matches the printed taxable value (within ₹1 or 1%).
+- The **taxable total** and the **net total** match the invoice's printed totals (within ₹2).
+- Every row has a **quantity, rate, batch, expiry and GST %**.
+- The GST % is a normal rate (0, 0.25, 3, 5, 12, 18, 28 or 40).
+- The **invoice number and date** were read.
+- The **buyer GSTIN** on the invoice matches yours. This catches invoices meant for someone else.
+
+### Automation and safety
+- **Runs every 5 minutes** on Google's servers, even when your computer is off.
+- **Each PDF is converted exactly once.** The log sheet records what's done, so there are no
+  duplicates when the script re-runs.
+- **Only new emails are scanned each run.** The script remembers where it stopped for each label,
+  so runs stay fast. Emails you label by hand within the last 24 hours are still picked up.
+- **Automatic retries.** A PDF that fails is retried on the next runs, up to 3 times.
+- **Quota errors lose nothing.** If Gemini's limit is hit (HTTP 429), the run pauses and the next
+  run continues where it stopped. These pauses don't count as failed attempts.
+- **Runs never overlap.** If a run is still going, the next one skips itself.
+- **Long backlogs are spread out.** Each run stops after 4.5 minutes (Google's limit is 6) and the
+  next run continues.
+- **The API key is never in the code.** It is stored in Script properties.
+
+### Output
+- One **Drive folder per company** inside `AIOCD`, holding the CSV and a copy of the source PDF.
+- The **AIOCD Conversion Log** Google Sheet, with one row per invoice and clickable links to the
+  CSV and PDF.
+
+---
+
+## 2. Where everything lives
+
+| What | Where |
+|---|---|
+| The code | script.google.com → your project (files `Config`, `Aiocd`, `Convert`, `Gemini`, `Main`) |
+| Settings | `Config.gs` (the only file you normally edit) |
+| API key | Apps Script → ⚙️ Project Settings → Script properties → `GEMINI_API_KEY` |
+| CSV files | Google Drive → `AIOCD` → `<Company>` → `<invoice no>_aiocd.csv` |
+| PDF copies | The same company folder, under the original attachment name |
+| Log | Google Drive → `AIOCD` → **AIOCD Conversion Log** |
+| Schedule | Apps Script → ⏰ Triggers (left sidebar) |
+| Run history | Apps Script → ☰ Executions (left sidebar) |
+| Billing and usage | aistudio.google.com → Billing / Usage |
+
+---
+
+## 3. Functions you can run
+
+To run a function in the Apps Script editor, pick it in the function dropdown at the top and
+click **▶ Run**. Its output appears in the **Execution log** below the editor.
+
+### Everyday controls
+
+| Function | What it does | When to use it |
+|---|---|---|
+| **setup** | Checks that the API key is set and every label in `COMPANIES` exists in Gmail. Creates the `AIOCD` folder and the log sheet if they're missing. Removes any old timer and installs a fresh one that runs every 5 minutes. Prints the model, folder link, sheet link and the list of watched labels. | First-time setup, and to **turn the automation back on** after `stopAutomation`. Safe to run any number of times; it never creates a second timer. |
+| **stopAutomation** | Deletes the 5-minute timer. Nothing runs automatically after this. It prints nothing; check the ⏰ Triggers page to confirm it's empty. | To **pause** the automation, e.g. while testing. Your log, files and settings are untouched. |
+| **runNow** | Runs one conversion pass immediately, exactly what the timer does. Ends with `Processed N attachment(s).` | To test, or to convert something right away. Works even when the automation is stopped. |
+| **rescanAll** | Makes the next run look through **all** labelled emails since `processEmailsSince` again, not only new ones. PDFs already in the log are still skipped. | After labelling **old** emails by hand, after moving `processEmailsSince` earlier, or to re-convert a PDF (see section 6). |
+
+### Setup and diagnosis
+
+| Function | What it does | When to use it |
+|---|---|---|
+| **listMyLabels** | Prints every Gmail label name, sorted. | To copy exact label names into `COMPANIES`. |
+| **diagnoseGemini** | Sends a tiny test request ("Reply with the word OK") to up to 8 current Flash models with your key. Prints `✓ works` or `✗` with the exact reason (quota, billing, retired model). Also shows the last 4 characters of the key in use. | When conversions fail with Gemini errors, or after changing the key. Costs almost nothing. |
+| **listGeminiModels** | Lists every Gemini model your key can use and the one in use. | To choose a value for `geminiModel`. |
+
+### Internal functions (don't run these directly)
+`processNewInvoices` is what the timer calls (`runNow` calls it too). Functions ending in `_`
+are internal helpers and don't appear in the dropdown.
+
+---
+
+## 4. Settings (`Config.gs`)
+
+After editing, click **💾 Save**. The next run uses the new values; there's no need to re-run
+`setup`, unless you **added a new label**, because `setup` checks that labels exist.
+
+### COMPANIES: which labels to watch
+```js
+'Purchase Invoices/Cipla Invoice': { company: 'CIPLA LTD', supCode: '', party: '' },
+```
+- The **key** (left side) must match the Gmail label name **exactly**. Use `listMyLabels`.
+- **To stop watching a label**, put `//` at the start of its line. Remove the `//` to turn it back on.
+- **To add a company**, add a line, save, and run `setup` once.
+
+Every field on the right is optional:
+
+| Field | Fills AIOCD field | Default |
+|---|---|---|
+| `company` | Company name (T field 2) and the Drive folder name | the label name |
+| `supCode` | Supplier short code (T field 1) | blank |
+| `party` | Party code in your software (H field 14) | blank |
+| `place` | Place / city (H field 13) | the seller's city read from the PDF |
+| `gstType` | `'LOCAL'`, `'CENTRAL'` or `'auto'` | `'auto'` (IGST or GSTIN state code) |
+| `rounding` | `'none'` keeps paise, `'whole'` rounds to rupees | `'none'` |
+| `packToStrips` | `true` converts box quantities and rates to strips, using the `NxM` pack in the product name | off (on for GSK) |
+| `schemeAsFree` | `true` enters a scheme discount as free goods: free += round(qty × disc %), billed qty −= that, discount 0. Applied after `packToStrips`. | off (on for GSK) |
+
+### SETTINGS
+
+| Setting | Current | What it controls |
+|---|---|---|
+| `buyerGstin` | `23AAZFA9766E1ZW` | Your firm's GSTIN. Tells buyer and seller apart, decides LOCAL/CENTRAL, and flags invoices addressed to someone else. |
+| `processEmailsSince` | `2026-12-01` | Emails received before this date are ignored. Move it earlier and run `rescanAll` to convert older invoices. |
+| `driveFolderId` | `''` | `''` uses (or creates) the `AIOCD` folder in My Drive. To use another folder, paste its ID (the part after `/folders/` in its URL). |
+| `savePdfCopy` | `true` | Saves the source PDF next to each CSV. Set it to `false` to save only CSVs. |
+| `rescanHours` | `24` | How far back each run re-checks, so emails labelled late are still caught. |
+| `maxAttempts` | `3` | Failures allowed per PDF before it's left as ERROR. Quota errors don't count. |
+| `geminiCallGapSeconds` | `20` | Minimum wait between Gemini requests. On a paid tier, 5 is fine and gets through backlogs faster. |
+| `geminiModel` | `gemini-3.1-flash-lite` | The Gemini model used for every PDF. The default is the cheapest one that works on your key. If it's retired, the script switches to the newest Flash-Lite by itself and logs a warning. `''` uses the newest Flash: more accurate on difficult layouts, but about 2–3× the price. |
+| `geminiServiceTier` | `''` | `''` uses the standard tier (cheapest). `'priority'` uses a separate, more expensive quota. Only use it if the standard quota is stuck at 0. |
+| `rowTolerance` | `1.0` | ₹ allowed between qty × rate − discount and the printed line value (or 1%, whichever is larger). |
+| `totalTolerance` | `2.0` | ₹ allowed between the computed totals and the invoice's printed totals. |
+
+### Script properties (⚙️ Project Settings → Script properties)
+
+| Property | Required | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | yes | Your key from aistudio.google.com/apikey. Its project must have billing linked. |
+| `GEMINI_MODEL` | no | Old way of choosing the model. It's only used when `geminiModel` in Config.gs is `''`. Use `geminiModel` instead. |
+| `ROOT_FOLDER_ID`, `LOG_SHEET_ID`, `WM_…` | — | Created by the script itself. `WM_…` records where each label's scan stopped. Don't edit these; `rescanAll` clears the `WM_…` ones. |
+
+---
+
+## 5. Reading the log sheet
+
+Each converted invoice gets one row. The columns are:
+- **Processed at**: when the row was written.
+- **Status**: see the table below.
+- **Label, Email date, From, Subject, Attachment**: where the PDF came from.
+- **Invoice no, Invoice date, Supplier (from PDF)**: what Gemini read from the PDF.
+- **Items**: the number of line items.
+- **AIOCD net total**: computed from the items.
+- **Invoice total**: printed on the PDF. These two should match.
+- **Checks**: what to look at (for REVIEW) or the error message (for ERROR).
+- **CSV, PDF copy**: click to open the files.
+- **Model**: the Gemini model used.
+- **Key**: internal ID (message ID # attachment number). Don't edit it.
+
+| Status | Meaning | What to do |
+|---|---|---|
+| **OK** | Every check passed. | Import the CSV. |
+| **REVIEW** | The CSV was written as `CHECK_<invoice>_aiocd.csv`, but something didn't add up. | Read **Checks**, compare with the PDF, then fix the CSV or redo the invoice in the web converter. |
+| **NOT INVOICE** | The PDF is a credit note, statement, order or similar. **Checks** shows the type. | Nothing, unless it really was an invoice. |
+| **NO ITEMS** | It's an invoice, but no line items could be read. | Use the web converter for this one. |
+| **ERROR** | Gemini or Drive failed. It's retried automatically, up to 3 attempts. | If it still fails after 3 tries, read **Checks**. |
+
+Gemini quota errors (HTTP 429) do **not** create log rows. The run pauses, and the Executions
+page shows `Paused: …`.
+
+---
+
+## 6. How-to
+
+**Pause the automation:** run `stopAutomation`, then check that ⏰ Triggers is empty. To stop a
+run that's in progress, go to ☰ Executions → the running row → ⋮ → Terminate.
+
+**Resume it:** run `setup`.
+
+**Test without the timer:** stop the automation, then use `runNow` as often as you like.
+
+**Re-convert an invoice** (e.g. after changing a setting):
+1. Delete its row in the log sheet.
+2. Delete its old CSV and PDF copy from the Drive company folder. Each conversion creates new
+   files, so otherwise you get duplicates.
+3. Run `rescanAll`, then `runNow`.
+
+**Convert older invoices (backfill):** set `processEmailsSince` to an earlier date, save, run
+`rescanAll`, then `runNow`. Large backlogs continue automatically over the next runs (each run
+stops after 4.5 minutes).
+
+**Test with a fresh email:** forward an invoice email to yourself and apply the company label.
+A forwarded email counts as new.
+
+**Turn box → strip conversion on for another supplier:** add `packToStrips: true` to its line in
+`COMPANIES`, e.g. `{ company: 'GSK', supCode: '', party: '', packToStrips: true }`. Its product
+names (or pack column) must show the pack as `10X6`, with strips per box before the X. A row
+with no such pack is left per box, and the invoice is flagged REVIEW with
+`no box size like 10X6 in the name`.
+
+**Turn scheme → free goods on for another supplier:** add `schemeAsFree: true` to its line in
+`COMPANIES`. The accuracy checks still compare against the invoice as billed. Rounding the free
+quantity to whole strips can move the CSV total by a few rupees; this is expected and isn't
+flagged.
+
+**Only convert some companies for now:** comment out (`//`) the other lines in `COMPANIES`.
+
+**Change the API key:** replace `GEMINI_API_KEY` in Script properties, then run
+`diagnoseGemini` and check that the key's last 4 characters match the new key.
+
+**Change the model:** set `geminiModel` in Config.gs and save. The default,
+`gemini-3.1-flash-lite`, is the cheapest. If many invoices come out REVIEW because of misread
+numbers, try a stronger model such as `gemini-3.5-flash-lite`, or `''` for the newest Flash.
+
+---
+
+## 6b. Sync with GitHub (clasp)
+
+The code in this folder (in git/GitHub) is the master copy. Google's `clasp` tool copies it to
+Apps Script, so you never paste files by hand. Only the `.gs` files and `appsscript.json` are
+uploaded (see `.claspignore`); tests and docs stay in git.
+
+**One-time setup** (sign in as the Google account that **owns the script**):
+1. Open <https://script.google.com/home/usersettings> and switch **Google Apps Script API** on.
+2. In the Apps Script editor, go to ⚙️ **Project Settings → IDs → Script ID**, copy it, and put
+   it in `.clasp.json` in place of `PASTE_SCRIPT_ID_HERE`.
+3. In Terminal, from this folder (`aiocd/gmail-automation`), run
+   `npx @google/clasp@3 login`. A browser window opens. Choose the script's account and allow
+   access. The login is saved on your computer (`~/.clasprc.json`), not in the repo.
+
+**Everyday commands** (run from `aiocd/gmail-automation`):
+
+| Command | Direction | What it does |
+|---|---|---|
+| `npx @google/clasp@3 push` | git → Apps Script | Replaces the Apps Script code with this folder's `.gs` files. If it asks about overwriting the manifest, answer **y**. |
+| `npx @google/clasp@3 pull` | Apps Script → git | Overwrites this folder's `.gs` files with what's in Apps Script. Use it after editing in the browser, then check `git diff` and commit. |
+| `npx @google/clasp@3 show-file-status` | — | Lists which files `push` would upload. |
+
+Rules of thumb:
+- Make changes in git, then `push`. If you edited something in the browser (e.g. Config.gs),
+  `pull` **before** your next `push`, or the browser edit is overwritten.
+- `push` deletes Apps Script files that aren't in this folder (e.g. a leftover `Code.gs`).
+- After a push, the timer automatically uses the new code from its next run. No need to re-run
+  `setup`, unless you added a new label.
+
+---
+
+## 7. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `Processed 0 attachment(s).` | No new PDFs. Check that the email has the exact label and a PDF attachment, and was received after `processEmailsSince`. For older emails, run `rescanAll`. |
+| `Previous run still going; skipping.` | The timer and a manual run overlapped. Wait a minute and try again. |
+| `Paused: Gemini quota …` | Gemini's rate limit was hit. Nothing is lost, and the next run continues. If every run says this, run `diagnoseGemini`. |
+| `quota_limit_value: "0"` in a 429 error | That project's quota is stuck at 0. Create a new project in AI Studio, link it to your billing account, and use a key from it. |
+| `HTTP 404 … no longer available` | That model has been retired. The script falls back to the newest Flash-Lite by itself; update `geminiModel` in Config.gs to silence the warning. |
+| ERROR rows mentioning `Timeout` | The model is too slow for a large PDF. Set `geminiModel` to a Flash-Lite model, which is much faster. |
+| `These labels were not found in Gmail` (from `setup`) | A key in `COMPANIES` doesn't match a label exactly. Copy it again from `listMyLabels`. |
+| `Time budget reached; continuing next run.` | Normal during a backlog. |
+| The log sheet was deleted | The next run creates a new one. Without the old rows, though, it may convert past PDFs again. Recover the old sheet from Drive Trash if you can. |
+
+---
+
+## 8. Costs and limits
+
+- **Gemini:** billed to your AI Studio prepay balance. Each invoice is one request, roughly ₹1
+  or less with Flash models. Check AI Studio → Billing / Usage. Your billing
+  account also has a $250 tier spending cap (shown on the Billing page).
+- **Google Apps Script (free):** up to 90 minutes a day of timer run time. Each idle run takes a
+  few seconds, and a conversion takes about 30–60 seconds per PDF.
+- **PDF size:** up to 18 MB per attachment.
+
+---
+
+## 9. Files in this folder
+
+| File | Contains |
+|---|---|
+| `Config.gs` | Your settings: labels, GSTIN and options. |
+| `Main.gs` | Gmail scanning, the timer, Drive files, the log sheet, and all the functions in section 3. |
+| `Gemini.gs` | The request to Gemini, the instructions it's given, and the expected answer format. Also model selection and error handling. |
+| `Convert.gs` | Turns Gemini's answer into AIOCD rows and runs all the accuracy checks. |
+| `Aiocd.gs` | The AIOCD CSV writer, copied exactly from `aiocd/app.html`. Don't edit it here alone. |
+| `appsscript.json` | Project settings (India time zone). |
+| `test/parity.test.js` | Offline tests: `node aiocd/gmail-automation/test/parity.test.js`. |
+| `README.md` | Short setup guide. |
+| `.clasp.json`, `.claspignore` | Settings for syncing this folder to Apps Script with `clasp` (section 6b). |
