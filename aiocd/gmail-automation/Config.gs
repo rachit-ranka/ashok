@@ -33,7 +33,7 @@ const COMPANIES = {
   //'Purchase Invoices/Cavin Invoice':                { company: 'CAVIN PHARMACEUTICALS',    supCode: '', party: '' },
   'Purchase Invoices/Cipla Invoice':                { company: 'CIPLA LTD',                supCode: '', party: '' },
   'Purchase Invoices/Depson Invoice':               { company: 'DEPSONS PHARMA',           supCode: '', party: '' },
-  'Purchase Invoices/Finecure Invoice':             { company: 'FINECURE PHARMACEUTICALS', supCode: '', party: '' },
+  //'Purchase Invoices/Finecure Invoice':             { company: 'FINECURE PHARMACEUTICALS', supCode: '', party: '' },
   'Purchase Invoices/GSK Invoice':                  { company: 'GSK',                      supCode: '', party: '', packToStrips: true, schemeAsFree: true },
   //'Purchase Invoices/Himalaya Invoice':             { company: 'HIMALAYA WELLNESS',        supCode: '', party: '' },
   //'Purchase Invoices/Indoco Invoice':               { company: 'INDOCO REMEDIES',          supCode: '', party: '' },
@@ -43,8 +43,8 @@ const COMPANIES = {
   //'Purchase Invoices/Neo Life Invoice':             { company: 'NEO LIFE SCIENCES',        supCode: '', party: '' },
   'Purchase Invoices/RPG Invoices':                 { company: 'RPG LIFE SCIENCE',         supCode: '', party: '' },
   'Purchase Invoices/Shivom - Rosswelt Invoices':   { company: 'ROSSWELT BIOSCIENCES',     supCode: '', party: '' },
-  'Purchase Invoices/Synchem Invoice':              { company: 'SYNCHEM PHARMACEUTICALS',  supCode: '', party: '' },
-  'Purchase Invoices/Torrent Invoice':              { company: 'TORRENT',                  supCode: '', party: '' },
+  //'Purchase Invoices/Synchem Invoice':              { company: 'SYNCHEM PHARMACEUTICALS',  supCode: '', party: '' },
+  //'Purchase Invoices/Torrent Invoice':              { company: 'TORRENT',                  supCode: '', party: '' },
   //'Purchase Invoices/Wallace Invoice':              { company: 'WALLACE',                  supCode: '', party: '' },
 };
 
@@ -55,11 +55,23 @@ const SETTINGS = {
   // Only emails received on/after this date are converted. Move it back to backfill older invoices.
   processEmailsSince: '2026-12-13',
 
+  // Where the converted CSVs go:
+  //   'email' = forward the supplier's email (with its PDF) plus the CSV(s) to emailTo, in the same
+  //             Gmail conversation, with an OK / REVIEW summary on top. Nothing is saved in Drive.
+  //   'drive' = save CSV (and PDF copy) in Google Drive folders, AIOCD/<Company>/.
+  //   'both'  = do both.
+  // The log sheet is always kept in Drive (it is how the script remembers what it has done).
+  output: 'email',
+
+  // Who receives the forwarded email. '' = your own Gmail address (the account running the script).
+  // Never the supplier.
+  emailTo: '',
+
   // Google Drive folder that receives AIOCD/<Company>/... files.
   // Leave '' to auto-create a folder named "AIOCD" in My Drive.
   driveFolderId: '',
 
-  // Keep a copy of the source PDF next to each CSV (handy when a row is flagged for review).
+  // (drive/both only) Keep a copy of the source PDF next to each CSV.
   savePdfCopy: true,
 
   // Each run only looks at emails newer than the previous scan, minus this many hours,

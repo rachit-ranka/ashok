@@ -13,7 +13,9 @@ Gemini AI reads the PDF (any layout, including scanned)
       ▼
 AIOCD writer (the same code as the web converter) builds the H / T / F CSV
       │
-      ├──► Google Drive:  AIOCD / CIPLA LTD / <invoice no>_aiocd.csv  (+ copy of the PDF)
+      ├──► Email:  the supplier's email is forwarded (with its PDF) + <invoice no>_aiocd.csv,
+      │            in the same Gmail conversation, with an OK / REVIEW summary on top
+      │            (or Google Drive folders instead / as well: see the `output` setting)
       └──► Log sheet:     one row per invoice: OK / REVIEW / NOT INVOICE / NO ITEMS / ERROR
 ```
 
@@ -74,9 +76,14 @@ written, but its name starts with `CHECK_` and the log row says **REVIEW**. The 
 - **The API key is never in the code.** It is stored in Script properties.
 
 ### Output
-- One **Drive folder per company** inside `AIOCD`, holding the CSV and a copy of the source PDF.
-- The **AIOCD Conversion Log** Google Sheet, with one row per invoice and clickable links to the
-  CSV and PDF.
+- **By email (default):** the supplier's email is forwarded to you (or to `emailTo`) in the same
+  Gmail conversation. Gmail includes the original PDF; the AIOCD CSV(s) are attached, and a short
+  summary at the top shows OK / REVIEW, the invoice number, the totals and anything to check.
+  It is never sent back to the supplier, and the script never converts its own forwarded email.
+- **Or in Google Drive** (`output: 'drive'`, or `'both'`): one folder per company inside `AIOCD`,
+  holding the CSV and a copy of the source PDF.
+- The **AIOCD Conversion Log** Google Sheet (always in Drive), with one row per invoice. Its
+  **CSV** column links to the email conversation (or to the Drive file).
 
 ---
 
@@ -87,8 +94,8 @@ written, but its name starts with `CHECK_` and the log row says **REVIEW**. The 
 | The code | script.google.com → your project (files `Config`, `Aiocd`, `Convert`, `Gemini`, `Main`) |
 | Settings | `Config.gs` (the only file you normally edit) |
 | API key | Apps Script → ⚙️ Project Settings → Script properties → `GEMINI_API_KEY` |
-| CSV files | Google Drive → `AIOCD` → `<Company>` → `<invoice no>_aiocd.csv` |
-| PDF copies | The same company folder, under the original attachment name |
+| CSV files | Email (default): in the invoice's own Gmail conversation, forwarded to `emailTo`. Drive mode: Google Drive → `AIOCD` → `<Company>` |
+| PDF copies | Email: attached to the forwarded email. Drive mode: the same company folder |
 | Log | Google Drive → `AIOCD` → **AIOCD Conversion Log** |
 | Schedule | Apps Script → ⏰ Triggers (left sidebar) |
 | Run history | Apps Script → ☰ Executions (left sidebar) |
@@ -156,8 +163,10 @@ Every field on the right is optional:
 |---|---|---|
 | `buyerGstin` | `23AAZFA9766E1ZW` | Your firm's GSTIN. Tells buyer and seller apart, decides LOCAL/CENTRAL, and flags invoices addressed to someone else. |
 | `processEmailsSince` | `2026-12-01` | Emails received before this date are ignored. Move it earlier and run `rescanAll` to convert older invoices. |
+| `output` | `'email'` | `'email'` forwards the supplier's email + CSV(s) in the same conversation; `'drive'` saves CSV and PDF copy in Drive folders; `'both'` does both. |
+| `emailTo` | `''` | Who receives the forwarded email. `''` = your own Gmail address. You can put another address, e.g. whoever does the purchase entry. Never the supplier. |
 | `driveFolderId` | `''` | `''` uses (or creates) the `AIOCD` folder in My Drive. To use another folder, paste its ID (the part after `/folders/` in its URL). |
-| `savePdfCopy` | `true` | Saves the source PDF next to each CSV. Set it to `false` to save only CSVs. |
+| `savePdfCopy` | `true` | (Drive mode) Saves the source PDF next to each CSV. Set it to `false` to save only CSVs. |
 | `rescanHours` | `24` | How far back each run re-checks, so emails labelled late are still caught. |
 | `maxAttempts` | `3` | Failures allowed per PDF before it's left as ERROR. Quota errors don't count. |
 | `geminiCallGapSeconds` | `20` | Minimum wait between Gemini requests. On a paid tier, 5 is fine and gets through backlogs faster. |
@@ -187,7 +196,8 @@ Each converted invoice gets one row. The columns are:
 - **AIOCD net total**: computed from the items.
 - **Invoice total**: printed on the PDF. These two should match.
 - **Checks**: what to look at (for REVIEW) or the error message (for ERROR).
-- **CSV, PDF copy**: click to open the files.
+- **CSV**: opens the email conversation where the CSV was sent (`… (emailed)`), or the Drive file.
+- **PDF copy**: the Drive copy of the PDF (Drive mode only).
 - **Model**: the Gemini model used.
 - **Key**: internal ID (message ID # attachment number). Don't edit it.
 
@@ -197,7 +207,7 @@ Each converted invoice gets one row. The columns are:
 | **REVIEW** | The CSV was written as `CHECK_<invoice>_aiocd.csv`, but something didn't add up. | Read **Checks**, compare with the PDF, then fix the CSV or redo the invoice in the web converter. |
 | **NOT INVOICE** | The PDF is a credit note, statement, order or similar. **Checks** shows the type. | Nothing, unless it really was an invoice. |
 | **NO ITEMS** | It's an invoice, but no line items could be read. | Use the web converter for this one. |
-| **ERROR** | Gemini or Drive failed. It's retried automatically, up to 3 attempts. | If it still fails after 3 tries, read **Checks**. |
+| **ERROR** | Gemini, Gmail or Drive failed. It's retried automatically, up to 3 attempts. | If it still fails after 3 tries, read **Checks**. |
 
 Gemini quota errors (HTTP 429) do **not** create log rows. The run pauses, and the Executions
 page shows `Paused: …`.
@@ -215,8 +225,8 @@ run that's in progress, go to ☰ Executions → the running row → ⋮ → Ter
 
 **Re-convert an invoice** (e.g. after changing a setting):
 1. Delete its row in the log sheet.
-2. Delete its old CSV and PDF copy from the Drive company folder. Each conversion creates new
-   files, so otherwise you get duplicates.
+2. (Drive mode only) Delete its old CSV and PDF copy from the Drive company folder, or you get
+   duplicates. In email mode you simply receive a new forward.
 3. Run `rescanAll`, then `runNow`.
 
 **Convert older invoices (backfill):** set `processEmailsSince` to an earlier date, save, run
@@ -291,6 +301,8 @@ Rules of thumb:
 | ERROR rows mentioning `Timeout` | The model is too slow for a large PDF. Set `geminiModel` to a Flash-Lite model, which is much faster. |
 | `These labels were not found in Gmail` (from `setup`) | A key in `COMPANIES` doesn't match a label exactly. Copy it again from `listMyLabels`. |
 | `Time budget reached; continuing next run.` | Normal during a backlog. |
+| `Paused: Gmail sending limit reached` | Free Gmail accounts can send about 100 emails a day from scripts. Nothing is lost: the rest are sent on the next day's runs. |
+| Timer runs fail with "Authorization is required" after an update | The new code needs a permission you haven't approved yet. Run `setup` once by hand and approve every item on Google's permission screen. |
 | The log sheet was deleted | The next run creates a new one. Without the old rows, though, it may convert past PDFs again. Recover the old sheet from Drive Trash if you can. |
 
 ---
@@ -311,7 +323,7 @@ Rules of thumb:
 | File | Contains |
 |---|---|
 | `Config.gs` | Your settings: labels, GSTIN and options. |
-| `Main.gs` | Gmail scanning, the timer, Drive files, the log sheet, and all the functions in section 3. |
+| `Main.gs` | Gmail scanning, the timer, the email forward, Drive files, the log sheet, and all the functions in section 3. |
 | `Gemini.gs` | The request to Gemini, the instructions it's given, and the expected answer format. Also model selection and error handling. |
 | `Convert.gs` | Turns Gemini's answer into AIOCD rows and runs all the accuracy checks. |
 | `Aiocd.gs` | The AIOCD CSV writer, copied exactly from `aiocd/app.html`. Don't edit it here alone. |

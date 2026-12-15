@@ -4,11 +4,12 @@
 
 Watches your per-company Gmail labels. When a supplier invoice PDF arrives, it is read by
 Gemini, converted to the AIOCD H/T/F CSV (using the **same writer as the web converter**),
-and saved to Google Drive. Runs every 5 minutes inside your Google account. No server needed.
+and **forwarded to you in the same Gmail conversation** with the CSV attached (or saved to Google
+Drive: `output` setting). Runs every 5 minutes inside your Google account. No server needed.
 
 ```
-Gmail label "Cipla" ──► Gemini reads PDF ──► AIOCD writer ──► Drive: AIOCD/CIPLA/SI-0091_aiocd.csv
-                                    │                                  + original PDF copy
+Gmail label "Cipla" ──► Gemini reads PDF ──► AIOCD writer ──► Fwd in same thread: PDF + SI-0091_aiocd.csv
+                                    │                                  (summary: OK / REVIEW + checks)
                                     └──► cross-checks ──► Log sheet: OK / REVIEW / ERROR
 ```
 
@@ -48,7 +49,7 @@ Open the **AIOCD Conversion Log** sheet (in the `AIOCD` Drive folder). One row p
 | **REVIEW** | The CSV was written as `CHECK_<invoice>_aiocd.csv`. The *Checks* column says what to look at (e.g. qty×rate doesn't match the printed taxable value, totals differ, missing batch/expiry). Fix it in the web converter, or edit the CSV. |
 | **NOT INVOICE** | The PDF was a statement, order or credit note, so it was skipped. |
 | **NO ITEMS** | It is an invoice, but no line items could be read. Use the web converter for it. |
-| **ERROR** | Gemini or Drive failed. It's retried on the next runs, up to `maxAttempts` (3). |
+| **ERROR** | Gemini, Gmail or Drive failed. It's retried on the next runs, up to `maxAttempts` (3). |
 
 Every CSV is cross-checked against the invoice itself: each row's qty × rate − discount is
 compared with the printed taxable value, and the totals with the printed taxable/net totals.

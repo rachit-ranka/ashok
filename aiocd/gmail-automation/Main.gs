@@ -24,6 +24,8 @@ function setup() {
   console.log('Gemini model: ' + resolveModel_());
   console.log('Drive folder: ' + rootFolder_().getUrl());
   console.log('Log sheet:    ' + logSheet_().getParent().getUrl());
+  const out = outputMode_();
+  console.log('Output:       ' + [out.email ? 'email to ' + emailTo_() : '', out.drive ? 'Drive folders' : ''].filter(Boolean).join(' + '));
   stopAutomation();
   ScriptApp.newTrigger('processNewInvoices').timeBased().everyMinutes(5).create();
   console.log('✓ Watching ' + labels.length + ' label(s) every 5 minutes: ' + labels.join(', '));
@@ -130,7 +132,10 @@ function processNewInvoices() {
 
 /** Convert every not-yet-done PDF on one message. Returns false if the run's time budget ran out. */
 function processMessage_(sheet, seen, labelName, msg, deadline, stats) {
-  const pdfs = msg.getAttachments({ includeInlineImages: false }).filter(isPdf_);
+  const atts = msg.getAttachments({ includeInlineImages: false });
+  // Our own forwarded result (it carries the PDF again, plus *_aiocd.csv): never convert it, or we'd loop.
+  if (atts.some(a => /_aiocd\.csv$/i.test(a.getName()))) { seen.settledMsgs[msg.getId()] = true; return true; }
+  const pdfs = atts.filter(isPdf_);
   for (let i = 0; i < pdfs.length; i++) {
     const key = msg.getId() + '#' + i + '/' + pdfs.length;
     const s = seen.keys[key];
@@ -173,24 +178,87 @@ function handleAttachment_(sheet, labelName, msg, att, key) {
       appendLog_(sheet, Object.assign({}, base, { 'Status': st, 'Checks': 'Document type: ' + result.document_type }));
       return;
     }
-    const folder = companyFolder_(profile.company || labelName);
-    const pdfFile = SETTINGS.savePdfCopy ? folder.createFile(pdf.setName(att.getName())) : null;
+    const out = outputMode_();
+    const folder = out.drive ? companyFolder_(profile.company || labelName) : null;
+    const pdfFile = out.drive && SETTINGS.savePdfCopy ? folder.createFile(pdf.setName(att.getName())) : null;
     const today = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd');
-    invoices.forEach(inv => {
+    const done = invoices.map(inv => {
       const r = convertInvoice_(inv, profile, labelName, SETTINGS.buyerGstin, today);
       const review = r.checks.length > 0;
-      const csv = folder.createFile(csvFileName_(r.H, review), r.text, MimeType.CSV);
+      const name = csvFileName_(r.H, review);
+      return {
+        inv: inv, r: r, name: name, blob: Utilities.newBlob(r.text, 'text/csv', name),
+        status: r.items.length ? (review ? 'REVIEW' : 'OK') : 'NO ITEMS',
+        file: out.drive ? folder.createFile(name, r.text, MimeType.CSV) : null,
+      };
+    });
+    let threadUrl = '';
+    if (out.email) {
+      forwardResult_(msg, att.getName(), labelName, done);
+      threadUrl = msg.getThread().getPermalink();
+    }
+    done.forEach(d => {
       appendLog_(sheet, Object.assign({}, base, {
-        'Status': r.items.length ? (review ? 'REVIEW' : 'OK') : 'NO ITEMS',
-        'Invoice no': r.H.invNo, 'Invoice date': r.H.invDate, 'Supplier (from PDF)': inv.seller_name || '',
-        'Items': r.items.length, 'AIOCD net total': r.totals.total, 'Invoice total': inv.grand_total,
-        'Checks': r.checks.join('\n'), 'CSV': link_(csv), 'PDF copy': pdfFile ? link_(pdfFile) : '',
+        'Status': d.status,
+        'Invoice no': d.r.H.invNo, 'Invoice date': d.r.H.invDate, 'Supplier (from PDF)': d.inv.seller_name || '',
+        'Items': d.r.items.length, 'AIOCD net total': d.r.totals.total, 'Invoice total': d.inv.grand_total,
+        'Checks': d.r.checks.join('\n'),
+        'CSV': d.file ? link_(d.file) : linkUrl_(threadUrl, d.name + ' (emailed)'),
+        'PDF copy': pdfFile ? link_(pdfFile) : '',
       }));
     });
   } catch (e) {
     if (e instanceof GeminiRateLimit_) throw e; // not the PDF's fault: stop the run, retry next time
     console.error(key + ': ' + e.stack);
     appendLog_(sheet, Object.assign({}, base, { 'Status': 'ERROR', 'Checks': String(e.message || e) }));
+  }
+}
+
+/* ---------------- Email output ---------------- */
+
+/** SETTINGS.output → which outputs are on. Default 'email'. */
+function outputMode_() {
+  const o = String((typeof SETTINGS !== 'undefined' && SETTINGS.output) || 'email').toLowerCase();
+  return { email: o === 'email' || o === 'both', drive: o === 'drive' || o === 'both' };
+}
+
+/** SETTINGS.emailTo, else your own address. Read via Drive (already authorised) so no extra
+ *  "see your email address" permission is needed. */
+function emailTo_() {
+  const set = String(SETTINGS.emailTo || '').trim();
+  if (set) return set;
+  const owner = DriveApp.getRootFolder().getOwner();
+  const me = owner && owner.getEmail();
+  if (!me) throw new Error('Could not read your email address. Set emailTo in Config.gs.');
+  return me;
+}
+
+/**
+ * Forward the supplier's email (Gmail includes its original PDF) to SETTINGS.emailTo with the AIOCD
+ * CSV(s) attached and a short summary on top. Never goes back to the supplier.
+ */
+function forwardResult_(msg, attName, labelName, done) {
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = v => (v === '' || v == null || isNaN(Number(v))) ? '–' : '₹' + Number(v).toFixed(2);
+  const color = { OK: '#137333', REVIEW: '#b06000', 'NO ITEMS': '#a50e0e' };
+  const rows = done.map(d => {
+    const checks = d.r.checks.length
+      ? '<ul style="margin:4px 0 0 18px;padding:0">' + d.r.checks.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul>' : '';
+    return '<p style="margin:10px 0"><b style="color:' + (color[d.status] || '#000') + '">' + esc(d.status) + '</b> &nbsp;' +
+      '<b>' + esc(d.name) + '</b><br>Invoice ' + esc(d.r.H.invNo || '?') + ' dated ' + esc(d.r.H.invDate || '?') +
+      ' · ' + esc(d.inv.seller_name || '') + ' · ' + d.r.items.length + ' item(s)<br>' +
+      'AIOCD net total ' + money(d.r.totals.total) + ' · invoice total ' + money(d.inv.grand_total) + checks + '</p>';
+  }).join('');
+  const html = '<div style="font-family:Arial,sans-serif;font-size:14px">' +
+    '<p>AIOCD conversion of <b>' + esc(attName) + '</b> (' + esc(labelName) + ')</p>' + rows +
+    '<p style="color:#777;font-size:12px">Sent automatically by the AIOCD automation. OK = matches the printed totals; ' +
+    'REVIEW = check the points listed before importing.</p></div>';
+  try {
+    msg.forward(emailTo_(), { htmlBody: html, attachments: done.map(d => d.blob) });
+  } catch (e) {
+    // Gmail's daily sending limit isn't the PDF's fault: pause and continue on a later run.
+    if (/too many times|limit exceeded/i.test(e.message)) throw new GeminiRateLimit_('Gmail sending limit reached: ' + e.message);
+    throw e;
   }
 }
 
@@ -269,6 +337,11 @@ function appendLog_(sheet, obj) {
     if (typeof v === 'string' && h !== 'CSV' && h !== 'PDF copy' && /^[=+\-@]/.test(v)) return "'" + v;
     return v;
   }));
+}
+
+function linkUrl_(url, text) {
+  if (!url) return text;
+  return '=HYPERLINK("' + url + '","' + String(text).replace(/"/g, '') + '")';
 }
 
 function link_(file) {
