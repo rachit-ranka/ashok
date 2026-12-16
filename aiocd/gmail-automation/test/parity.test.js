@@ -30,11 +30,16 @@ const items = [
   { name: 'AZEE 500 TAB', pack: '3S', hsn: '30042019', batch: 'B123', expiry: '04/2028', mrp: '119.5', ptr: '91.04', pts: '86.7', qty: '20', free: '2', disc: '0', gst: '5' },
   { name: 'FORACORT 200 ROTACAP', pack: '30S', hsn: '30049099', batch: 'FC9', expiry: 'Apr-27', mrp: '310', ptr: '236.19', pts: '3.7462', qty: '100', free: '', disc: '2.5', gst: '12' },
 ];
-for (const rnd of ['whole', 'none']) {
-  const h = Object.assign({}, H, { rounding: rnd });
+// The code itself must be a verbatim copy (catches drift that sample outputs might miss) …
+const gasWriter = read('Aiocd.gs');
+assert.strictEqual(gasWriter.slice(gasWriter.search(/^const MONTHS/m)), html.slice(start, end),
+  'Aiocd.gs is out of date: copy the writer from app.html again (from "const MONTHS" to the EDITABLE GRID section)');
+// … and the outputs must match, for local (CGST+SGST) and inter-state (IGST) invoices.
+for (const gstType of ['LOCAL', 'CENTRAL']) for (const rnd of ['whole', 'none']) {
+  const h = Object.assign({}, H, { rounding: rnd, gstType: gstType });
   assert.strictEqual(gas.buildAiocd(items, h).text, web.buildAiocd(items, h).text);
 }
-console.log('✓ writer output identical to app.html');
+console.log('✓ writer code and output identical to app.html (LOCAL + CENTRAL)');
 
 // 2) conversion + validation
 const inv = {
@@ -64,6 +69,20 @@ assert.strictEqual(r.H.company, 'Cipla');
 const joined = r.checks.join(' | ');
 ['no batch', 'qty×rate', 'Taxable total', 'Net total'].forEach(s => assert(joined.includes(s), 'missing check "' + s + '" in: ' + joined));
 console.log('✓ broken invoice → flagged: ' + r.checks.length + ' checks');
+
+// Inter-state invoice → IGST only (no CGST/SGST), totals still reconcile
+{
+  const igst = JSON.parse(JSON.stringify(inv));
+  igst.seller_gstin = '27ABCDE1234F1Z5'; igst.is_interstate = true;
+  const g = gas.convertInvoice_(igst, {}, 'Cipla', '23AAZFA9766E1ZW', '2026-12-01');
+  const t = g.text.split('\r\n')[1].split(',');
+  assert.strictEqual(g.H.gstType, 'CENTRAL');
+  assert.deepStrictEqual([t[22], t[23], t[24], t[25], t[26], t[27]], ['0.00', '0.00', '5.00', '86.70', '0.00', '0.00']);
+  assert.strictEqual(g.totals.ig, 86.7); assert.strictEqual(g.totals.cg, 0);
+  assert.strictEqual(g.totals.total, 1820.7);
+  assert.strictEqual(g.checks.length, 0, g.checks.join('; '));
+  console.log('✓ inter-state invoice → IGST 5% (86.70), no CGST/SGST, total 1820.70');
+}
 
 const empty = gas.convertInvoice_(Object.assign({}, inv, { items: [], invoice_no: '' }), {}, 'X', '23AAZFA9766E1ZW', '2026-12-01');
 assert(empty.checks.includes('No line items found') && empty.checks.includes('Invoice number missing'));

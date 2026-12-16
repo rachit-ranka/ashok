@@ -1,6 +1,6 @@
 /* ============================================================
-   AIOCD WRITER — copied VERBATIM from aiocd/app.html (lines 176-296).
-   Do not edit here without making the same change in app.html;
+   AIOCD WRITER — copied VERBATIM from aiocd/app.html (from "const MONTHS" up to the
+   EDITABLE GRID section). Do not edit here without making the same change in app.html;
    test/parity.test.js checks the two stay byte-identical.
    ============================================================ */
 const MONTHS = {jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',jul:'07',aug:'08',sep:'09',oct:'10',nov:'11',dec:'12'};
@@ -36,6 +36,8 @@ function parseExpiry(s){
   if(/^\d{8}$/.test(s)) return s;                          // already DDMMYYYY
   let m = s.match(/^([A-Za-z]{3})[^\d]*?(\d{2,4})$/);       // Apr-29 / Apr 2029
   if(m){ const mm=MONTHS[m[1].toLowerCase()]; let y=m[2]; if(y.length===2)y='20'+y; if(mm)return '01'+mm+y; }
+  m = s.match(/^(\d{1,2})[-\/]([A-Za-z]{3})[-\/](\d{2,4})$/); // 30-Apr-2027 (Boehringer)
+  if(m){ const mm=MONTHS[m[2].toLowerCase()]; let y=m[3]; if(y.length===2)y='20'+y; if(mm) return m[1].padStart(2,'0')+mm+y; }
   m = s.match(/^(\d{1,2})[\/\-\.](\d{2,4})$/);              // 04/29 or 04/2029
   if(m){ let mm=m[1].padStart(2,'0'); let y=m[2]; if(y.length===2)y='20'+y; return '01'+mm+y; }
   m = s.match(/^(\d{4})[\/\-](\d{1,2})$/);                  // 2029-04
@@ -50,11 +52,17 @@ function buildT(item, H){
   const pts  = parseFloat(item.pts)  || 0;
   const gst  = parseFloat(item.gst)  || 0;
   const disc = parseFloat(item.disc) || 0;      // trade discount %
+  const isCentral = H.gstType === 'CENTRAL';    // interstate purchase -> IGST, not CGST+SGST
   const half = round2(gst/2);
   const gross   = round2(qty * pts);
   const discVal = round2(gross * disc/100);
   const amount  = round2(gross - discVal);      // taxable = gross - discount
-  const halfAmt = round2(amount * half/100);    // GST is charged on the net taxable
+  const cgstPct = isCentral ? 0 : half;
+  const sgstPct = isCentral ? 0 : half;
+  const igstPct = isCentral ? gst : 0;
+  const cgstAmt = round2(amount * cgstPct/100); // GST is charged on the net taxable
+  const sgstAmt = round2(amount * sgstPct/100);
+  const igstAmt = round2(amount * igstPct/100);
   const f = new Array(31).fill('');
   f[0]='T';
   f[1]=H.supCode||'';
@@ -78,12 +86,15 @@ function buildT(item, H){
   f[19]=disc.toFixed(2);        // discount %
   f[20]=discVal.toFixed(2);     // discount value
   f[21]=amount.toFixed(2);
-  f[22]=half.toFixed(2);
-  f[23]=halfAmt.toFixed(2);
-  f[24]='0.00';
-  f[25]='0.00';
-  f[26]=half.toFixed(2);
-  f[27]=halfAmt.toFixed(2);
+  f[22]=cgstPct.toFixed(2);
+  f[23]=cgstAmt.toFixed(2);
+  // IGST (interstate only) — f[24]/f[25] is a BEST-EFFORT placement (the slot that was always
+  // '0.00' before), not yet confirmed against Marg's AIOCD import spec. Verify by test-importing
+  // a CENTRAL-type invoice before relying on this for real purchases.
+  f[24]=igstPct.toFixed(2);
+  f[25]=igstAmt.toFixed(2);
+  f[26]=sgstPct.toFixed(2);
+  f[27]=sgstAmt.toFixed(2);
   f[28]='0.00';
   f[29]='0.00';
   f[30]=(item.hsn||'').trim();
@@ -100,20 +111,21 @@ function buildH(H){
 }
 
 function buildF(items, H){
-  let tax=0,cg=0,sg=0;
+  let tax=0,cg=0,sg=0,ig=0;
   const rows = items.map(it=>buildT(it,H));
-  rows.forEach(r=>{ tax+=parseFloat(r[21])||0; cg+=parseFloat(r[23])||0; sg+=parseFloat(r[27])||0; });
-  tax=round2(tax); cg=round2(cg); sg=round2(sg);
-  const sum = round2(tax+cg+sg);
+  rows.forEach(r=>{ tax+=parseFloat(r[21])||0; cg+=parseFloat(r[23])||0; ig+=parseFloat(r[25])||0; sg+=parseFloat(r[27])||0; });
+  tax=round2(tax); cg=round2(cg); sg=round2(sg); ig=round2(ig);
+  const sum = round2(tax+cg+sg+ig);
   // Net rounding: 'whole' rounds the payable to the nearest rupee (round-off absorbs the paise);
   // 'none' keeps the exact GST total. Supplier-dependent, so it's a user choice.
   const total = (H.rounding==='whole') ? Math.round(sum) : sum;
   const round = +(total - sum).toFixed(2);
   const f = new Array(31).fill('');
-  f[0]='F'; f[1]=tax.toFixed(2); f[2]='0'; f[3]='0.00'; f[4]=cg.toFixed(2); f[5]='0.00';
+  f[0]='F'; f[1]=tax.toFixed(2); f[2]='0'; f[3]='0.00'; f[4]=cg.toFixed(2);
+  f[5]=ig.toFixed(2);   // IGST total — same best-effort placement caveat as buildT's f[24]/f[25]
   f[6]=sg.toFixed(2); f[7]='0.00'; f[10]='0.00'; f[12]='0.00'; f[14]='0'; f[16]='0';
   f[17]='0.00'; f[18]='0'; f[19]='0'; f[20]=round.toFixed(2); f[21]=total.toFixed(2);
-  return {row:f, tax, cg, sg, round, total};
+  return {row:f, tax, cg, sg, ig, round, total};
 }
 
 function buildAiocd(items, H){
@@ -124,3 +136,4 @@ function buildAiocd(items, H){
   lines.push(F.row.join(','));
   return {text: lines.join('\r\n')+'\r\n', totals:F};
 }
+

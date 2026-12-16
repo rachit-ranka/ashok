@@ -36,6 +36,10 @@ AIOCD writer (the same code as the web converter) builds the H / T / F CSV
   writer in `aiocd/app.html`, and a test checks that they stay identical.
 - **LOCAL or CENTRAL is decided automatically:** CENTRAL if IGST is charged or if the seller's
   GSTIN state code differs from yours. You can force it per company.
+  CENTRAL (inter-state) invoices put the whole GST in the IGST columns instead of splitting
+  it into CGST + SGST, the same as the web converter. The IGST column positions aren't yet
+  confirmed against Marg's AIOCD import, so test-import one inter-state invoice before relying
+  on them.
 - **Box → strip conversion (GSK).** For suppliers that bill per box while you enter per strip,
   the strips per box are read from the pack in the product name (`AUGMENTIN 625 DUO TAB 10X6` →
   10). Qty and free are multiplied by it, and MRP, PTR and PTS are divided by it (kept to 4
