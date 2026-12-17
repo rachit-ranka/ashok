@@ -3,6 +3,7 @@
 
    Run once by hand:  setup()          (asks for permissions, installs the 5-minute trigger)
    Helpers:           listMyLabels()   runNow()   rescanAll()   stopAutomation()   listGeminiModels()
+                      makeTorrentUploadToken()  (Torrent.gs: invoices uploaded from the Windows script)
                       diagnoseGemini()  (which models your key can actually use, and why not)
    ============================================================ */
 const LOG_HEADERS = ['Processed at', 'Status', 'Label', 'Email date', 'From', 'Subject', 'Attachment',
@@ -26,6 +27,8 @@ function setup() {
   console.log('Log sheet:    ' + logSheet_().getParent().getUrl());
   const out = outputMode_();
   console.log('Output:       ' + [out.email ? 'email to ' + emailTo_() : '', out.drive ? 'Drive folders' : ''].filter(Boolean).join(' + '));
+  console.log('Torrent:      ' + (PropertiesService.getScriptProperties().getProperty('TORRENT_UPLOAD_TOKEN')
+    ? 'upload token set; CSVs arrive from the Windows script' : 'no upload token yet (run makeTorrentUploadToken)'));
   stopAutomation();
   ScriptApp.newTrigger('processNewInvoices').timeBased().everyMinutes(5).create();
   console.log('✓ Watching ' + labels.length + ' label(s) every 5 minutes: ' + labels.join(', '));
@@ -121,6 +124,7 @@ function processNewInvoices() {
       }
       props.setProperty(wmKey, String(scanStart));
     }
+
   } catch (e) {
     if (!(e instanceof GeminiRateLimit_)) throw e;
     console.warn('Paused: ' + e.message + '\nWill continue on the next run.');
@@ -238,19 +242,8 @@ function emailTo_() {
  * CSV(s) attached and a short summary on top. Never goes back to the supplier.
  */
 function forwardResult_(msg, attName, labelName, done) {
-  const esc = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const money = v => (v === '' || v == null || isNaN(Number(v))) ? '–' : '₹' + Number(v).toFixed(2);
-  const color = { OK: '#137333', REVIEW: '#b06000', 'NO ITEMS': '#a50e0e' };
-  const rows = done.map(d => {
-    const checks = d.r.checks.length
-      ? '<ul style="margin:4px 0 0 18px;padding:0">' + d.r.checks.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul>' : '';
-    return '<p style="margin:10px 0"><b style="color:' + (color[d.status] || '#000') + '">' + esc(d.status) + '</b> &nbsp;' +
-      '<b>' + esc(d.name) + '</b><br>Invoice ' + esc(d.r.H.invNo || '?') + ' dated ' + esc(d.r.H.invDate || '?') +
-      ' · ' + esc(d.inv.seller_name || '') + ' · ' + d.r.items.length + ' item(s)<br>' +
-      'AIOCD net total ' + money(d.r.totals.total) + ' · invoice total ' + money(d.inv.grand_total) + checks + '</p>';
-  }).join('');
   const html = '<div style="font-family:Arial,sans-serif;font-size:14px">' +
-    '<p>AIOCD conversion of <b>' + esc(attName) + '</b> (' + esc(labelName) + ')</p>' + rows +
+    '<p>AIOCD conversion of <b>' + esc_(attName) + '</b> (' + esc_(labelName) + ')</p>' + resultRowsHtml_(done) +
     '<p style="color:#777;font-size:12px">Sent automatically by the AIOCD automation. OK = matches the printed totals; ' +
     'REVIEW = check the points listed before importing.</p></div>';
   try {
@@ -260,6 +253,25 @@ function forwardResult_(msg, attName, labelName, done) {
     if (/too many times|limit exceeded/i.test(e.message)) throw new GeminiRateLimit_('Gmail sending limit reached: ' + e.message);
     throw e;
   }
+}
+
+function esc_(v) {
+  return String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+/** One summary paragraph per converted invoice: status, file name, totals and the checks to look at. */
+function resultRowsHtml_(done) {
+  const esc = esc_;
+  const money = v => (v === '' || v == null || isNaN(Number(v))) ? '–' : '₹' + Number(v).toFixed(2);
+  const color = { OK: '#137333', REVIEW: '#b06000', 'NO ITEMS': '#a50e0e' };
+  return done.map(d => {
+    const checks = d.r.checks.length
+      ? '<ul style="margin:4px 0 0 18px;padding:0">' + d.r.checks.map(c => '<li>' + esc(c) + '</li>').join('') + '</ul>' : '';
+    return '<p style="margin:10px 0"><b style="color:' + (color[d.status] || '#000') + '">' + esc(d.status) + '</b> &nbsp;' +
+      '<b>' + esc(d.name) + '</b><br>Invoice ' + esc(d.r.H.invNo || '?') + ' dated ' + esc(d.r.H.invDate || '?') +
+      ' · ' + esc(d.inv.seller_name || '') + ' · ' + d.r.items.length + ' item(s)<br>' +
+      'AIOCD net total ' + money(d.r.totals.total) + ' · invoice total ' + money(d.inv.grand_total) + checks + '</p>';
+  }).join('');
 }
 
 /* ---------------- Drive + log sheet ---------------- */

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>AIOCD Converter usage</title>
+<style>
+  :root{ --bg:#0f1419; --panel:#1a2029; --panel2:#232b36; --line:#313b48; --text:#e6edf3; --muted:#8b98a5;
+    --accent:#4c9be8; --ok:#9be0ab; --warn:#f0d27a; --err:#f0a29c; --field:#0d1117; }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--text);font-size:14px;line-height:1.45}
+  header{padding:18px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+  header h1{margin:0;font-size:18px;font-weight:650}
+  header p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 22px 60px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:18px}
+  .card h2{margin:0 0 12px;font-size:14px;font-weight:650}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  input,select{background:var(--field);border:1px solid var(--line);border-radius:6px;color:var(--text);padding:8px 9px;font-size:13px;font-family:inherit}
+  button{cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:6px;padding:8px 14px;font-size:13px;font-weight:600}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media(max-width:760px){.tiles{grid-template-columns:repeat(2,1fr)}}
+  .tile{background:var(--panel2);border-radius:8px;padding:12px 14px}
+  .tile span{display:block;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.03em;font-weight:600}
+  .tile b{font-size:22px;font-variant-numeric:tabular-nums}
+  .tile small{color:var(--muted);font-size:12px}
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+  table{border-collapse:collapse;width:100%;font-size:12.5px}
+  th{background:var(--panel2);color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;padding:7px 8px;text-align:left;white-space:nowrap}
+  td{padding:6px 8px;border-top:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+  td.n,th.n{text-align:right}
+  td.err{color:var(--err);white-space:normal;max-width:360px}
+  .st-ok{color:var(--ok)} .st-error{color:var(--err)} .st-limited{color:var(--warn)}
+  .msg{color:var(--muted);margin-top:10px;font-size:12.5px}
+  .msg.bad{color:var(--err)}
+</style>
+</head>
+<body>
+<header>
+  <h1>AIOCD Converter usage</h1>
+  <p>Conversions made with the web converter (<a href="app" style="color:var(--accent)">/aiocd/app</a>). Days are India time. Cost is Gemini's estimated price for the tokens used, in US$.</p>
+</header>
+<div class="wrap">
+  <div class="card">
+    <div class="row">
+      <input type="password" id="token" placeholder="Usage token (USAGE_TOKEN)" style="min-width:280px" autocomplete="off">
+      <select id="days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option></select>
+      <button id="load">Show usage</button>
+    </div>
+    <div class="msg" id="msg">The token is remembered in this browser only.</div>
+  </div>
+  <div id="out" style="display:none">
+    <div class="card"><div class="tiles" id="tiles"></div></div>
+    <div class="card"><h2>By day</h2><div class="tablewrap"><table id="daily"></table></div></div>
+    <div class="card"><h2>Latest requests</h2><div class="tablewrap"><table id="recent"></table></div></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const int = n => (n || 0).toLocaleString('en-IN');
+const usd = n => '$' + (n || 0).toFixed((n || 0) < 1 ? 4 : 2);
+const kb = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
+const ist = iso => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+try { $('token').value = localStorage.getItem('aiocd_usage_token') || ''; } catch (e) {}
+
+async function load() {
+  const token = $('token').value.trim(), msg = $('msg');
+  if (!token) { msg.className = 'msg bad'; msg.textContent = 'Enter the usage token.'; return; }
+  msg.className = 'msg'; msg.textContent = 'Loading…';
+  let r, j;
+  try {
+    r = await fetch('/api/usage?days=' + $('days').value + '&recent=200', { headers: { authorization: 'Bearer ' + token } });
+    j = await r.json();
+  } catch (e) { msg.className = 'msg bad'; msg.textContent = 'Could not reach the server.'; return; }
+  if (!r.ok) { msg.className = 'msg bad'; msg.textContent = j.error || ('HTTP ' + r.status); return; }
+  try { localStorage.setItem('aiocd_usage_token', token); } catch (e) {}
+  if (!j.enabled) { msg.className = 'msg bad'; msg.textContent = 'Usage storage is not set up: add Upstash for Redis to the Vercel project (see README).'; return; }
+  if (j.error) { msg.className = 'msg bad'; msg.textContent = j.error; return; }
+  msg.textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN') + '.';
+  render(j);
+}
+
+function render(j) {
+  const days = j.days, today = days[0] || {};
+  const sum = k => days.reduce((a, d) => a + (d[k] || 0), 0);
+  const total = sum('requests');
+  $('tiles').innerHTML = [
+    ['Today', int(today.requests), int(today.ok) + ' OK · ' + int(today.visitors) + ' visitor(s)'],
+    ['Requests (' + days.length + ' days)', int(total), int(sum('ok')) + ' OK · ' + int(sum('errors')) + ' failed · ' + int(sum('limited')) + ' limited'],
+    ['Invoices read', int(sum('invoices')), int(sum('items')) + ' line items'],
+    ['Est. Gemini cost', usd(sum('cost_usd')), 'today ' + usd(today.cost_usd) + ' · ' + int(sum('tokens_in') + sum('tokens_out')) + ' tokens'],
+  ].map(t => '<div class="tile"><span>' + t[0] + '</span><b>' + t[1] + '</b><br><small>' + t[2] + '</small></div>').join('');
+
+  const kinds = d => Object.keys(d).filter(k => k.startsWith('kind_')).map(k => k.slice(5).toUpperCase() + ' ' + d[k]).join(', ');
+  $('daily').innerHTML = '<thead><tr><th>Day</th><th class="n">Requests</th><th class="n">OK</th><th class="n">Failed</th><th class="n">Limited</th><th class="n">Visitors</th><th class="n">Invoices</th><th class="n">Items</th><th class="n">Tokens in / out</th><th class="n">Est. cost</th><th>Files</th></tr></thead><tbody>' +
+    days.filter(d => d.requests).map(d => '<tr><td>' + d.day + '</td><td class="n">' + int(d.requests) + '</td><td class="n">' + int(d.ok) + '</td><td class="n">' + int(d.errors) +
+      '</td><td class="n">' + int(d.limited) + '</td><td class="n">' + int(d.visitors) + '</td><td class="n">' + int(d.invoices) + '</td><td class="n">' + int(d.items) +
+      '</td><td class="n">' + int(d.tokens_in) + ' / ' + int(d.tokens_out) + '</td><td class="n">' + usd(d.cost_usd) + '</td><td>' + esc(kinds(d)) + '</td></tr>').join('') +
+    (total ? '' : '<tr><td colspan="11" style="color:var(--muted)">No conversions in this period.</td></tr>') + '</tbody>';
+
+  $('recent').innerHTML = '<thead><tr><th>Time (IST)</th><th>Status</th><th>Visitor</th><th>Country</th><th>File</th><th class="n">Size</th><th class="n">Invoices</th><th class="n">Items</th><th>Model</th><th class="n">Tokens</th><th class="n">Cost</th><th class="n">Secs</th><th>Error</th></tr></thead><tbody>' +
+    j.recent.map(e => '<tr><td>' + ist(e.at) + '</td><td class="st-' + esc(e.status) + '">' + esc(e.status) + '</td><td title="Salted hash of the IP address">' + esc(e.ip) +
+      '</td><td>' + esc(e.country) + '</td><td>' + esc(String(e.kind || '').toUpperCase()) + '</td><td class="n">' + kb(e.bytes) + '</td><td class="n">' + int(e.invoices) +
+      '</td><td class="n">' + int(e.items) + '</td><td>' + esc(e.model) + '</td><td class="n">' + int((e.tokens || {}).input + (e.tokens || {}).output) +
+      '</td><td class="n">' + usd(e.cost) + '</td><td class="n">' + ((e.ms || 0) / 1000).toFixed(1) + '</td><td class="err">' + esc(e.error) + '</td></tr>').join('') + '</tbody>';
+  $('out').style.display = '';
+}
+$('load').onclick = load;
+$('token').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
+if ($('token').value) load();
+</script>
+</body>
+</html>

@@ -48,6 +48,18 @@ const COMPANIES = {
   //'Purchase Invoices/Wallace Invoice':              { company: 'WALLACE',                  supCode: '', party: '' },
 };
 
+/* TORRENT_PORTAL: Torrent publishes its invoices as CSVs on its portal (tplapp.com, "All Invoice")
+   instead of emailing them. A script on a Windows machine in India downloads them and uploads them
+   here; they are fixed, rewritten in AIOCD format and emailed like the PDFs (see Torrent.gs).
+     company / supCode / party / place   '' = keep the values in Torrent's file
+                                         ('TORRENT PHARMACEUTICALS LTD.' / 'TOR' / '000' / 'INDORE')
+     rounding   'whole' = payable rounded to the rupee, as on Torrent's bill (their round-off column)
+*/
+const TORRENT_PORTAL = {
+  company: '', supCode: '', party: '', place: '',
+  rounding: 'whole',
+};
+
 const SETTINGS = {
   // Your firm's GSTIN (the buyer). Used to tell seller and buyer apart and to decide LOCAL vs CENTRAL.
   buyerGstin: '23AAZFA9766E1ZW',

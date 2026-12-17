@@ -6,6 +6,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8123"],
       "port": 8123
+    },
+    {
+      "name": "site+api",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/dev-server.js", "8124"],
+      "port": 8124
     }
   ]
 }

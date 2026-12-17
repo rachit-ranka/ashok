@@ -1,0 +1,7 @@
+{
+  "portalUrl": "PASTE_YOUR_TORRENT_ALL_INVOICE_PAGE_LINK",
+  "webAppUrl": "https://script.google.com/macros/s/PASTE_DEPLOYMENT_ID/exec",
+  "uploadToken": "PASTE_THE_TOKEN_FROM_makeTorrentUploadToken",
+  "since": "2026-12-13",
+  "maxPages": 3
+}

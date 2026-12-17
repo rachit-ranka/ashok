@@ -32,8 +32,10 @@ AIOCD writer (the same code as the web converter) builds the H / T / F CSV
   billed qty, free qty, discount % and ₹ value, GST % and the printed taxable value.
 - **Fields extracted per invoice:** invoice number and date, seller name, GSTIN and city, buyer
   GSTIN, IGST or not, taxable total and grand total.
-- **Identical AIOCD output to the web converter.** `Aiocd.gs` is a byte-for-byte copy of the
-  writer in `aiocd/app.html`, and a test checks that they stay identical.
+- **Same pipeline as the web converter.** The web converter (`aiocd/app.html`) sends files to
+  Gemini with the same schema and prompt (`api/_gemini.js`), then runs a byte-for-byte copy of
+  `Convert.gs` and the same writer (`Aiocd.gs` is a copy of the writer in `aiocd/app.html`).
+  A test checks that all the copies stay identical.
 - **LOCAL or CENTRAL is decided automatically:** CENTRAL if IGST is charged or if the seller's
   GSTIN state code differs from yours. You can force it per company.
   CENTRAL (inter-state) invoices put the whole GST in the IGST columns instead of splitting
@@ -54,6 +56,26 @@ AIOCD writer (the same code as the web converter) builds the H / T / F CSV
   quantity. Switched on with `schemeAsFree: true`, currently for GSK only.
 - **Only real invoices are converted.** Credit notes, statements, price lists and orders are
   detected and skipped (logged as NOT INVOICE), never written as purchases.
+
+### Torrent (from Torrent's portal, not email)
+Torrent doesn't email invoices. It publishes an AIOCD CSV for each invoice on its portal
+(tplapp.com → *All Invoice*), and those files don't import cleanly:
+- When an item has no second item code, Torrent leaves that column out, so the name, pack, batch,
+  rates, quantity and GST of that row all move one column left (about a third of the rows).
+- Expiries for the 1st of a month lose their leading zero (`1032029` instead of `01032029`).
+- The header row puts LOCAL/CENTRAL in the wrong column, or leaves it out.
+
+The portal refuses every request from outside India (HTTP 403), and Apps Script runs on Google's
+servers abroad, so the downloading is done by a small PowerShell script on a Windows machine in
+India that is always on (`windows/TorrentUpload.ps1`, run hourly by Task Scheduler). It lists the
+portal, downloads each invoice dated on or after its `since` date that it hasn't handed over yet,
+and uploads it to this Apps Script project's web app. There it is read with both row layouts and
+rewritten with the same AIOCD writer as the PDFs. Every row's qty × rate and the invoice's taxable
+and payable totals are checked against Torrent's own figures (the same OK / REVIEW rules as below).
+The result is emailed to `emailTo` as a new message, *Torrent invoice MP… (date): AIOCD CSV*, with the
+converted `<invoice no>_aiocd.csv` and Torrent's original file (for reference only, not for import),
+and logged with label *Torrent portal*. No Gemini is used, so Torrent costs nothing.
+Setup: section 6 → *Set up Torrent*.
 
 ### Accuracy checks
 Every invoice is checked against its own printed numbers. If any check fails, the CSV is still
@@ -128,6 +150,7 @@ click **▶ Run**. Its output appears in the **Execution log** below the editor.
 | **listMyLabels** | Prints every Gmail label name, sorted. | To copy exact label names into `COMPANIES`. |
 | **diagnoseGemini** | Sends a tiny test request ("Reply with the word OK") to up to 8 current Flash models with your key. Prints `✓ works` or `✗` with the exact reason (quota, billing, retired model). Also shows the last 4 characters of the key in use. | When conversions fail with Gemini errors, or after changing the key. Costs almost nothing. |
 | **listGeminiModels** | Lists every Gemini model your key can use and the one in use. | To choose a value for `geminiModel`. |
+| **makeTorrentUploadToken** | Creates the secret the Windows script must send with each Torrent upload, saves it in Script properties and prints it. Running it again replaces the old one (update the Windows config too). | Once, when setting up Torrent (section 6), or if the token may have leaked. |
 
 ### Internal functions (don't run these directly)
 `processNewInvoices` is what the timer calls (`runNow` calls it too). Functions ending in `_`
@@ -179,11 +202,22 @@ Every field on the right is optional:
 | `rowTolerance` | `1.0` | ₹ allowed between qty × rate − discount and the printed line value (or 1%, whichever is larger). |
 | `totalTolerance` | `2.0` | ₹ allowed between the computed totals and the invoice's printed totals. |
 
+### TORRENT_PORTAL
+
+| Setting | Current | What it controls |
+|---|---|---|
+| `company`, `supCode`, `party`, `place` | `''` | AIOCD header values. `''` keeps Torrent's own: `TORRENT PHARMACEUTICALS LTD.`, `TOR`, `000`, `INDORE`. Set them if your ERP expects other values. |
+| `rounding` | `'whole'` | Payable rounded to the rupee, as on Torrent's bill. `'none'` keeps the paise. |
+
+The portal link, how far back to look (`since`) and how many portal pages to read (`maxPages`)
+are set on the Windows machine, in `torrent-config.json`.
+
 ### Script properties (⚙️ Project Settings → Script properties)
 
 | Property | Required | Meaning |
 |---|---|---|
 | `GEMINI_API_KEY` | yes | Your key from aistudio.google.com/apikey. Its project must have billing linked. |
+| `TORRENT_UPLOAD_TOKEN` | for Torrent | Created by `makeTorrentUploadToken`. The Windows script must send the same value, so nobody else can upload invoices to your web app. |
 | `GEMINI_MODEL` | no | Old way of choosing the model. It's only used when `geminiModel` in Config.gs is `''`. Use `geminiModel` instead. |
 | `ROOT_FOLDER_ID`, `LOG_SHEET_ID`, `WM_…` | — | Created by the script itself. `WM_…` records where each label's scan stopped. Don't edit these; `rescanAll` clears the `WM_…` ones. |
 
@@ -219,6 +253,33 @@ page shows `Paused: …`.
 ---
 
 ## 6. How-to
+
+**Set up Torrent** (once):
+1. In Apps Script, run `makeTorrentUploadToken` and copy the token it prints.
+2. **Deploy → New deployment** → type **Web app**. *Execute as*: **Me**; *Who has access*:
+   **Anyone**. Click **Deploy**, allow access if asked, and copy the **Web app URL** (ends in `/exec`).
+   *Anyone* is needed because the Windows script can't sign in to Google; uploads without the token
+   are refused.
+3. On the Windows machine (it must be in India and always on), make a folder `C:\AIOCD` and copy
+   `windows\TorrentUpload.ps1` and `windows\torrent-config.example.json` into it. Rename the
+   example to `torrent-config.json` and fill in:
+   `portalUrl` (the link of your Torrent *All Invoice* page), `webAppUrl` and `uploadToken` (steps 1-2),
+   `since` (only invoices dated on/after this are sent) and `maxPages` (10 invoices per page).
+   Anyone with the portal link can see your Torrent invoices: keep this file on that machine only.
+4. Test it in PowerShell; it checks the web app and lists the portal, and uploads nothing
+   (the portal list takes 1-2 minutes):
+   `powershell -NoProfile -ExecutionPolicy Bypass -File C:\AIOCD\TorrentUpload.ps1 -Test`
+5. Run it once without `-Test` to send the invoices listed as *new*, and check your email.
+6. Schedule it hourly in an **administrator** Command Prompt:
+   `schtasks /Create /TN "AIOCD Torrent upload" /SC HOURLY /RU SYSTEM /TR "powershell -NoProfile -ExecutionPolicy Bypass -File C:\AIOCD\TorrentUpload.ps1"`
+
+`C:\AIOCD\torrent-upload.log` shows what each run did; `torrent-sent.txt` lists the invoices
+already handed over (delete a line to send that invoice again; Apps Script still skips it if the
+log sheet has it, so delete its log row too).
+
+**After changing the Apps Script code** (any file), the web app keeps running the old version
+until you update it: **Deploy → Manage deployments → ✏️ → Version: New version → Deploy**. The URL
+stays the same.
 
 **Pause the automation:** run `stopAutomation`, then check that ⏰ Triggers is empty. To stop a
 run that's in progress, go to ☰ Executions → the running row → ⋮ → Terminate.
@@ -329,7 +390,9 @@ Rules of thumb:
 | `Config.gs` | Your settings: labels, GSTIN and options. |
 | `Main.gs` | Gmail scanning, the timer, the email forward, Drive files, the log sheet, and all the functions in section 3. |
 | `Gemini.gs` | The request to Gemini, the instructions it's given, and the expected answer format. Also model selection and error handling. |
-| `Convert.gs` | Turns Gemini's answer into AIOCD rows and runs all the accuracy checks. |
+| `Torrent.gs` | Torrent: the web app the Windows script uploads to; fixes the CSV layout, emails and logs the result. |
+| `windows/TorrentUpload.ps1` | Runs on the Windows machine in India: downloads new Torrent CSVs from the portal and uploads them. Settings in `torrent-config.json` (template: `torrent-config.example.json`). |
+| `Convert.gs` | Turns Gemini's answer into AIOCD rows and runs all the accuracy checks. The web converter uses a copy (in `aiocd/app.html`): after editing, copy it there too. |
 | `Aiocd.gs` | The AIOCD CSV writer, copied exactly from `aiocd/app.html`. Don't edit it here alone. |
 | `appsscript.json` | Project settings (India time zone). |
 | `test/parity.test.js` | Offline tests: `node aiocd/gmail-automation/test/parity.test.js`. |

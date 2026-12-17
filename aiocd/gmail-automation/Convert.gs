@@ -47,7 +47,7 @@ function toGridItem_(it) {
 
 /**
  * Strips per box from the pack written in a product name, e.g. "AUGMENTIN 625 DUO TAB 10X6" → 10.
- * Same rule as stripsPerBox() in app.html: the number before the LAST "X" ("20X7" → 20, "1X10G" → 1).
+ * The number before the LAST "X" ("20X7" → 20, "1X10G" → 1), as the old web GSK importer did.
  * Returns {factor, found}; found=false when the text has no pack like "10X6" or "X20G" at all.
  */
 function stripsPerBox_(s) {

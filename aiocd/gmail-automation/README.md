@@ -20,9 +20,11 @@ Gmail label "Cipla" ──► Gemini reads PDF ──► AIOCD writer ──► 
    may be used to improve Google's products, and these are your purchase invoices.
 2. **Create the script**: go to <https://script.google.com> → *New project*, name it "AIOCD automation".
 3. **Add the files**: create one script file per `.gs` file here (`Config`, `Aiocd`, `Convert`,
-   `Gemini`, `Main`) and paste each one in. Replace the default `Code.gs`.
+   `Gemini`, `Main`, `Torrent`) and paste each one in. Replace the default `Code.gs`.
    Optional: *Project Settings → Show "appsscript.json"* and paste `appsscript.json` (sets India time zone).
 4. **Store the key**: *Project Settings → Script properties → Add*: `GEMINI_API_KEY` = your key.
+   Torrent's invoices come from its portal, which only answers requests from India, so they're
+   downloaded by `windows/TorrentUpload.ps1` on a Windows machine in India. See MANUAL.md → "Set up Torrent".
 5. **Map your labels**: select `listMyLabels` in the function dropdown, click *Run*, and copy your
    company label names from the log. Add them to `COMPANIES` in `Config.gs`:
    ```js
@@ -106,7 +108,9 @@ Rules of thumb:
 - Free Gmail accounts get 90 min/day of trigger run time. Idle runs take a few seconds, so this is
   far below that limit.
 - Tests (no Google account needed): `node aiocd/gmail-automation/test/parity.test.js`.
-  This also checks that `Aiocd.gs` still matches the writer in `aiocd/app.html` exactly.
+  This also checks that the web converter still runs the same code: `Aiocd.gs` = the writer in
+  `aiocd/app.html`, `Convert.gs` = the copy in `aiocd/app.html`, and `Gemini.gs`'s schema and PDF
+  prompt = `api/_gemini.js`. After editing `Convert.gs`, copy it into `app.html` as well.
 - If every request fails with HTTP 429 and `quota_limit_value: "0"` even though AI Studio shows a
   paid tier, that project's standard per-minute quota is stuck at 0. Create a new project in
   AI Studio, link it to the same billing account, and use a key from it. Setting
