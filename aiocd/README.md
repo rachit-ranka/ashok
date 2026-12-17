@@ -12,7 +12,8 @@ browser: convertInvoice_ + validate_ (verbatim copy of Convert.gs) → OK / REVI
        → editable grid → AIOCD writer (Aiocd.gs is a copy of it) → <invoice>_aiocd.csv
 ```
 
-The endpoint is open to anyone on the site. Every request is counted (see Usage).
+The endpoint is open to anyone on the site. Spending is capped by the limits set on the Gemini API
+key itself (Google AI Studio / Cloud console).
 
 ## Vercel setup (once)
 
@@ -21,29 +22,23 @@ In the Vercel project → **Settings → Environment Variables** (Production, an
 | Variable | Required | Value |
 |---|---|---|
 | `GEMINI_API_KEY` | yes | A key from <https://aistudio.google.com/apikey>, on a **billing-enabled** project (on the free tier Google may use the invoices to improve its products). |
-| `USAGE_TOKEN` | for the usage page | Any long random string, e.g. the output of `openssl rand -hex 24`. You type it on `/aiocd/usage`. |
 | `GEMINI_MODEL` | no | Default `gemini-3.1-flash-lite`, as in the automation. If it is retired, the newest Flash-Lite is used. |
-| `AIOCD_LIMIT_PER_IP_DAY` | no | Conversions per visitor (IP) per day. Default `100`; `0` = no limit. |
-| `AIOCD_LIMIT_TOTAL_DAY` | no | Conversions per day for the whole site. Default `0` = no limit. A cap on your Gemini bill. |
-| `GEMINI_PRICE_IN` / `GEMINI_PRICE_OUT` | no | US$ per million tokens, for the cost estimate. Defaults `0.25` / `1.50` (Flash-Lite). |
+| `GEMINI_PRICE_IN` / `GEMINI_PRICE_OUT` | no | US$ per million tokens, for the cost estimate in the log. Defaults `0.25` / `1.50` (Flash-Lite). |
 | `GEMINI_SERVICE_TIER` | no | `priority` only if the standard quota is stuck at 0 (see the automation README). |
-
-**Usage storage:** Vercel project → **Storage → Create / Connect → Upstash for Redis** (free plan is
-plenty) and connect it to this project. That adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
-Without it, conversions still work and each request is written to the function log, but there are
-no per-visitor limits and the usage page stays empty.
 
 Redeploy after changing variables.
 
 ## Usage
 
-Open **/aiocd/usage** and enter the `USAGE_TOKEN`. It shows, per day (India time): requests, OK /
-failed / limited, distinct visitors, invoices and line items read, Gemini tokens and the estimated
-cost; and the last 200 requests with time, country, file type and size, model, tokens, cost and any
-error.
+Each conversion writes one `aiocd-usage {...}` line to the Vercel function log (project → **Logs**):
+time, country, a salted hash of the IP, file type and size, invoices and items read, status, model,
+tokens and estimated cost. Never the file or anything read from it. Vercel keeps these logs only
+briefly, so for spend over time use the Gemini key's usage page in Google AI Studio.
 
-Only metadata is kept: never the file or anything read from it. Visitors are identified by a salted
-hash of their IP address. The last 5000 requests and 400 days of daily counters are kept.
+(Optional, not set up: connecting **Upstash for Redis** under Vercel → Storage adds
+`KV_REST_API_URL` / `KV_REST_API_TOKEN`; the code then also keeps daily counters, enforces
+`AIOCD_LIMIT_PER_IP_DAY` / `AIOCD_LIMIT_TOTAL_DAY`, and fills the `/aiocd/usage` page, which needs
+a `USAGE_TOKEN` variable.)
 
 ## Limits
 
