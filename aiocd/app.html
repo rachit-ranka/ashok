@@ -14,95 +14,202 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Bill → AIOCD Purchase Import Converter</title>
+<title>Rxtract · Invoice → AIOCD | Ashok Traders</title>
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/ashok-collatorals/favicon/favicon-32x32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..800&family=Geist+Mono:wght@400;500;600&family=Instrument+Serif:ital@1&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#07080b">
 <style>
+  /* Rxtract look. The script reads --accent, --accent2, --muted and --warn, so keep those names. */
   :root{
-    --bg:#0f1419; --panel:#1a2029; --panel2:#232b36; --line:#313b48;
-    --text:#e6edf3; --muted:#8b98a5; --accent:#4c9be8; --accent2:#2d7d46;
-    --warn:#e3b341; --danger:#e5534b; --field:#0d1117;
+    --bg:#07080b; --panel:#0d0f14; --panel2:#14171f; --line:rgba(255,255,255,.08); --line2:rgba(255,255,255,.14);
+    --text:#eceef3; --soft:#b4b8c3; --muted:#7d8290;
+    --accent:#c8ff3d; --accent2:#c8ff3d; --volt-dim:rgba(200,255,61,.12);
+    --warn:#f5c04a; --danger:#ff6b4a; --field:#0a0b0f; --violet:#7c5cff;
+    --sans:'Geist',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+    --mono:'Geist Mono',ui-monospace,'SFMono-Regular',Menlo,monospace;
+    --serif:'Instrument Serif',Georgia,serif;
   }
   *{box-sizing:border-box}
-  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-    background:var(--bg);color:var(--text);font-size:14px;line-height:1.45}
-  header{padding:18px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
-  header h1{margin:0;font-size:18px;font-weight:650}
-  header p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
-  .wrap{max-width:1180px;margin:0 auto;padding:20px 22px 60px}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:18px}
-  .card h2{margin:0 0 12px;font-size:14px;font-weight:650;letter-spacing:.02em;color:var(--text);
-    display:flex;align-items:center;gap:8px}
-  .step{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;
-    background:var(--accent);color:#fff;font-size:12px;font-weight:700;flex:none}
-  label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:4px;font-weight:600;text-transform:uppercase;letter-spacing:.03em}
-  label.check{display:flex;align-items:center;gap:7px;text-transform:none;letter-spacing:0;font-size:12.5px;color:var(--text);font-weight:500;margin:0;cursor:pointer}
-  label.check input{width:auto;margin:0}
-  input,select,textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:6px;
-    color:var(--text);padding:8px 9px;font-size:13px;font-family:inherit}
-  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
-  .grid-head{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  html{background:var(--bg)}
+  body{margin:0;font-family:var(--sans);background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(900px 500px at 85% -10%,rgba(124,92,255,.22),transparent 60%),radial-gradient(700px 400px at -10% 0%,rgba(200,255,61,.06),transparent 60%);
+    background-repeat:no-repeat}
+  ::selection{background:var(--accent);color:var(--bg)}
+  a{color:inherit;text-decoration:none}
+
+  /* top bar */
+  .topbar{position:sticky;top:0;z-index:40;padding:12px 18px 0}
+  .topbar-in{max-width:1220px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px;
+    padding:7px 8px 7px 16px;border:1px solid var(--line);border-radius:999px;background:rgba(10,11,15,.75);
+    backdrop-filter:blur(18px) saturate(1.4);-webkit-backdrop-filter:blur(18px) saturate(1.4)}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:-.03em}
+  .logo .x{color:var(--accent)}
+  .logo small{font:500 11px var(--mono);color:var(--muted);letter-spacing:.04em;padding-left:12px;margin-left:2px;border-left:1px solid var(--line2)}
+  .tb-links{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--soft)}
+  .tb-links a{padding:8px 14px;border-radius:999px;transition:.2s}
+  .tb-links a:hover{background:rgba(255,255,255,.05);color:var(--text)}
+  .tb-links a.home{border:1px solid var(--line2)}
+  @media(max-width:700px){.logo small,.tb-links a.about{display:none}}
+
+  /* intro */
+  header.intro{max-width:1220px;margin:0 auto;padding:46px 22px 8px;display:grid;grid-template-columns:1fr auto;gap:30px;align-items:end}
+  header.intro .kick{font:500 12px var(--mono);color:var(--accent);letter-spacing:.06em;text-transform:uppercase;display:flex;align-items:center;gap:10px}
+  header.intro .kick::before{content:"";width:22px;height:1px;background:var(--accent)}
+  header.intro h1{margin:14px 0 0;font-size:clamp(38px,5vw,60px);line-height:.95;letter-spacing:-.05em;font-weight:650}
+  header.intro h1 em{font-family:var(--serif);font-weight:400;color:var(--accent);letter-spacing:-.025em}
+  header.intro p{margin:16px 0 0;color:var(--soft);font-size:15px;max-width:640px}
+  .stepper{display:flex;gap:6px;flex-wrap:wrap}
+  .stepper a{display:flex;align-items:center;gap:8px;font:500 12.5px var(--mono);color:var(--soft);padding:9px 13px 9px 9px;border:1px solid var(--line2);border-radius:999px;transition:.2s}
+  .stepper a:hover{border-color:rgba(200,255,61,.5);color:var(--text)}
+  .stepper a b{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--volt-dim);color:var(--accent);font-weight:600;font-size:11px}
+  @media(max-width:900px){header.intro{grid-template-columns:1fr}}
+
+  .wrap{max-width:1220px;margin:0 auto;padding:26px 22px 70px}
+
+  /* cards */
+  .card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:26px 28px 26px;margin-bottom:16px;scroll-margin-top:90px;transition:border-color .3s}
+  .card:focus-within{border-color:var(--line2)}
+  .card h2{margin:0 0 18px;font-size:22px;font-weight:600;letter-spacing:-.035em;color:var(--text);display:flex;align-items:center;gap:14px}
+  .card h2 .sub{margin-left:auto;font:500 11.5px var(--mono);color:var(--muted);letter-spacing:.02em;font-weight:500}
+  .step{display:inline-grid;place-items:center;flex:none;min-width:38px;height:38px;padding:0 8px;border-radius:12px;
+    background:var(--volt-dim);color:var(--accent);font:600 13px var(--mono);letter-spacing:-.02em;border:1px solid rgba(200,255,61,.25)}
+  @media(max-width:600px){.card{padding:20px 16px;border-radius:18px}.card h2{font-size:19px}.card h2 .sub{display:none}}
+
+  /* fields */
+  label{display:block;font:500 10.5px var(--mono);color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.07em}
+  label.check{display:flex;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font:500 13.5px var(--sans);color:var(--soft);margin:0;cursor:pointer;
+    padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.015);transition:.2s}
+  label.check:hover{border-color:var(--line2);color:var(--text)}
+  label.check:has(input:checked){border-color:rgba(200,255,61,.45);background:rgba(200,255,61,.05);color:var(--text)}
+  label.check input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+  input,select,textarea{width:100%;background:var(--field);border:1px solid var(--line2);border-radius:10px;
+    color:var(--text);padding:10px 12px;font-size:13.5px;font-family:var(--sans);transition:border-color .2s,box-shadow .2s}
+  input::placeholder{color:#4a4f5b}
+  input[type=date]{color-scheme:dark;font-family:var(--mono);font-size:13px}
+  select{appearance:none;-webkit-appearance:none;padding-right:32px;cursor:pointer;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%237d8290' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 12px center}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 4px rgba(200,255,61,.1)}
+  .grid-head{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 14px}
   .grid-head .full{grid-column:1/-1}
-  @media(max-width:760px){.grid-head{grid-template-columns:repeat(2,1fr)}}
-  button{cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--text);
-    border-radius:6px;padding:8px 14px;font-size:13px;font-weight:600;font-family:inherit}
-  button:hover{border-color:var(--accent)}
-  button:disabled{opacity:.5;cursor:default}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  button.primary:hover{filter:brightness(1.08)}
-  button.green{background:var(--accent2);border-color:var(--accent2);color:#fff}
+  @media(max-width:860px){.grid-head{grid-template-columns:repeat(2,1fr)}}
+
+  /* buttons */
+  button{cursor:pointer;border:1px solid var(--line2);background:transparent;color:var(--text);
+    border-radius:999px;padding:10px 18px;font:600 13.5px var(--sans);transition:transform .2s,border-color .2s,background .2s,box-shadow .2s}
+  button:hover{border-color:rgba(200,255,61,.55);background:rgba(200,255,61,.04)}
+  button:active{transform:scale(.97)}
+  button:disabled{opacity:.45;cursor:default;transform:none}
+  button.primary,button.green{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+  button.primary:hover,button.green:hover{background:var(--accent);box-shadow:0 10px 34px -10px rgba(200,255,61,.6)}
+  button.green{padding:15px 24px;font-size:15px;display:inline-flex;align-items:center;gap:10px}
+  button.green::after{content:"↓";display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--bg);color:var(--accent);font-size:12px}
   button.ghost{background:transparent}
-  button.sm{padding:4px 9px;font-size:12px}
-  .btnrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
-  .hint{color:var(--muted);font-size:12px;margin:6px 0 0}
-  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;margin-top:4px}
-  table{border-collapse:collapse;width:100%;min-width:1050px}
-  th{background:var(--panel2);color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;
-    padding:7px 6px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap;font-weight:700}
-  td{padding:3px 5px;border-bottom:1px solid var(--line)}
-  td input{padding:5px 6px;font-size:12px;border-color:transparent;background:transparent}
-  td input:focus{background:var(--field);border-color:var(--accent)}
-  td.num input{text-align:right}
+  button.sm{padding:7px 13px;font-size:12.5px}
+  .btnrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}
+  .hint{color:var(--muted);font-size:12.5px;margin:14px 0 0;line-height:1.6}
+
+  /* line-item grid */
+  .tablewrap{overflow:auto;border:1px solid var(--line2);border-radius:14px;margin-top:4px;max-height:70vh;background:var(--field)}
+  table{border-collapse:separate;border-spacing:0;width:100%;min-width:1050px}
+  th{position:sticky;top:0;z-index:1;background:var(--panel2);color:var(--muted);font:500 10.5px var(--mono);text-transform:uppercase;letter-spacing:.06em;
+    padding:11px 8px;text-align:left;border-bottom:1px solid var(--line2);white-space:nowrap}
+  td{padding:3px 4px;border-bottom:1px solid var(--line)}
+  tbody tr{transition:background .15s}
+  tbody tr:hover{background:rgba(255,255,255,.02)}
+  td input{padding:7px 7px;font-size:12.5px;border-color:transparent;background:transparent;border-radius:7px}
+  td input:focus{background:var(--panel);box-shadow:none}
+  td.num input{text-align:right;font-family:var(--mono);font-size:12px}
+  td input[data-col=name]{min-width:220px;font-weight:500}
+  td input[data-col=mrp],td input[data-col=ptr],td input[data-col=pts]{min-width:80px}
+  td input[data-col=batch],td input[data-col=expiry],td input[data-col=pack],td input[data-col=hsn]{font-family:var(--mono);font-size:12px;min-width:84px}
+  td input[data-col=qty],td input[data-col=free],td input[data-col=disc],td input[data-col=gst]{min-width:54px}
   th.num{text-align:right}
-  .delcol{width:34px}
-  .del{color:var(--danger);background:transparent;border:none;font-size:16px;line-height:1;padding:2px 6px}
-  .totbar{display:flex;gap:22px;flex-wrap:wrap;margin-top:14px;padding:12px 14px;background:var(--panel2);
-    border-radius:8px;font-size:13px}
-  .totbar b{color:var(--text)} .totbar span{color:var(--muted)}
-  .tot-val{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent)}
-  .tot-val.good{color:#9be0ab} .tot-val.bad{color:var(--warn)}
-  .banner{border-radius:8px;padding:10px 13px;font-size:12.5px;margin-top:12px;display:none}
+  .delcol{width:38px}
+  .del{color:var(--muted);background:transparent;border:none;font-size:17px;line-height:1;padding:4px 8px;border-radius:8px}
+  .del:hover{color:var(--danger);background:rgba(255,107,74,.1);border:none}
+
+  /* totals */
+  .totbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;margin-top:16px;background:var(--line);
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:13px}
+  .totbar>div{background:var(--panel2);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+  .totbar>div>span:first-child{font:500 10.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .totbar b{color:var(--text)}
+  .tot-val{font:600 19px var(--mono);letter-spacing:-.03em;color:var(--text);font-variant-numeric:tabular-nums}
+  #tTot{color:var(--accent)}
+  .tot-val.good{color:var(--accent)} .tot-val.bad{color:var(--warn)}
+
+  /* messages */
+  .banner{border-radius:12px;padding:12px 15px;font-size:13px;margin-top:14px;display:none;line-height:1.55}
   .banner.show{display:block}
-  .banner.ok{background:rgba(45,125,70,.16);border:1px solid var(--accent2);color:#9be0ab}
-  .banner.warn{background:rgba(227,179,65,.13);border:1px solid var(--warn);color:#f0d27a}
-  .banner.err{background:rgba(229,83,75,.13);border:1px solid var(--danger);color:#f0a29c}
-  .banner ul{margin:6px 0 0 18px;padding:0}
-  code{background:var(--field);padding:1px 5px;border-radius:4px;font-size:12px}
-  .drop{border:1.5px dashed var(--line);border-radius:8px;padding:26px;text-align:center;color:var(--muted);
-    font-size:14px;margin-top:10px;transition:.15s}
-  .drop.dragover{border-color:var(--accent);color:var(--text);background:rgba(76,155,232,.07)}
-  .drop.busy{opacity:.6;pointer-events:none}
-  .invpick{display:none;margin-top:12px;gap:10px;align-items:center;flex-wrap:wrap}
+  .banner b{font-family:var(--mono);font-weight:600;letter-spacing:.02em}
+  .banner.ok{background:rgba(200,255,61,.07);border:1px solid rgba(200,255,61,.35);color:#dcff8f}
+  .banner.warn{background:rgba(245,192,74,.08);border:1px solid rgba(245,192,74,.4);color:#f6d68a}
+  .banner.err{background:rgba(255,107,74,.08);border:1px solid rgba(255,107,74,.45);color:#ffb3a1}
+  .banner ul{margin:8px 0 0 18px;padding:0}
+  code{background:var(--field);padding:1px 6px;border-radius:5px;font:12px var(--mono)}
+
+  /* drop zone */
+  .drop{position:relative;border:1.5px dashed rgba(200,255,61,.35);border-radius:18px;padding:46px 24px;text-align:center;color:var(--soft);
+    font-size:15px;transition:.2s;background:radial-gradient(500px 160px at 50% 0%,rgba(200,255,61,.06),transparent 70%),rgba(255,255,255,.01)}
+  .drop::before{content:"";display:block;width:56px;height:56px;margin:0 auto 16px;border-radius:16px;background:var(--volt-dim) no-repeat center/26px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c8ff3d' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'/%3E%3C/svg%3E");transition:transform .3s}
+  .drop b{color:var(--text);font-weight:600}
+  .drop .formats{display:block;margin-top:10px;font:500 11.5px var(--mono);color:var(--muted)}
+  .drop.dragover{border-color:var(--accent);border-style:solid;color:var(--text);background:rgba(200,255,61,.07)}
+  .drop.dragover::before{transform:translateY(-4px) scale(1.06)}
+  .drop.busy{opacity:.55;pointer-events:none}
+  .pick{color:var(--accent);cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(200,255,61,.4)}
+  .invpick{display:none;margin-top:14px;gap:10px;align-items:center;flex-wrap:wrap}
   .invpick.show{display:flex}
-  .invpick select{width:auto;min-width:280px}
+  .invpick select{width:auto;min-width:300px}
   .spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;
-    border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+    border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:8px}
   @keyframes sp{to{transform:rotate(360deg)}}
-  details{margin-top:10px} summary{cursor:pointer;color:var(--muted);font-size:12px}
-  pre.preview{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:10px;
-    overflow:auto;max-height:220px;font-size:11px;margin-top:8px}
+  details{margin-top:14px} summary{cursor:pointer;color:var(--muted);font:500 12px var(--mono)}
+  pre.preview{background:var(--field);border:1px solid var(--line2);border-radius:12px;padding:14px;color:var(--soft);
+    overflow:auto;max-height:260px;font:11.5px/1.6 var(--mono);margin-top:10px}
+
+  /* footer */
+  .foot{max-width:1220px;margin:0 auto;padding:26px 22px 40px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
+    font:12.5px var(--mono);color:var(--muted)}
+  .foot a{color:var(--soft)} .foot a:hover{color:var(--accent)}
 </style>
 </head>
 <body>
-<header>
-  <h1>Invoice → AIOCD Purchase Import Converter</h1>
-  <p>Drop a supplier invoice (PDF, CSV or Excel) from any company. It is read automatically, checked against the invoice's own totals, and turned into an AIOCD CSV for Marg. Verify the rows, then download. Item code is left blank so Marg matches by product name.</p>
+<div class="topbar">
+  <div class="topbar-in">
+    <a class="logo" href="/aiocd" aria-label="Rxtract">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c8ff3d"/><path d="M9 9h8a4.5 4.5 0 0 1 0 9H9zM9 18v6M15 18l8 7M23 18l-3.6 3.2" fill="none" stroke="#07080b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>R<span class="x">x</span>tract</span>
+      <small>by Ashok Traders</small>
+    </a>
+    <nav class="tb-links">
+      <a class="about" href="/aiocd">How it works</a>
+      <a class="home" href="/">Ashok Traders ↗</a>
+    </nav>
+  </div>
+</div>
+
+<header class="intro">
+  <div>
+    <span class="kick">Free · any supplier · files not stored</span>
+    <h1>Convert an <em>invoice.</em></h1>
+    <p>Drop a supplier invoice (PDF, CSV or Excel) from any company. It's read automatically, checked against the invoice's own totals and turned into an AIOCD CSV for Marg or any other billing software. Check the rows, then download. Item code is left blank so your software matches by product name.</p>
+  </div>
+  <nav class="stepper" aria-label="Steps">
+    <a href="#s1"><b>1</b>Upload</a><a href="#s2"><b>2</b>Details</a><a href="#s3"><b>3</b>Verify</a><a href="#s4"><b>4</b>Download</a>
+  </nav>
 </header>
 
 <div class="wrap">
 
   <!-- STEP 1: INPUT -->
-  <div class="card">
-    <h2><span class="step">1</span> Upload the invoice</h2>
-    <div class="drop" id="drop">Drag &amp; drop an <b>invoice PDF</b>, <b>CSV</b> or <b>Excel (XLS / XLSX)</b> file here, or <label style="display:inline;text-transform:none;color:var(--accent);cursor:pointer;font-weight:600;font-size:inherit;letter-spacing:0"><input type="file" id="fileIn" accept=".pdf,.csv,.tsv,.txt,.xls,.xlsx,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">click to choose a file</label></div>
+  <div class="card" id="s1">
+    <h2><span class="step">01</span> Upload the invoice <span class="sub">PDF · scan · CSV · XLS / XLSX · 4 MB</span></h2>
+    <div class="drop" id="drop">Drag &amp; drop an <b>invoice PDF</b>, <b>CSV</b> or <b>Excel</b> file here, or <label class="pick" style="display:inline;text-transform:none;font:inherit;letter-spacing:0;margin:0"><input type="file" id="fileIn" accept=".pdf,.csv,.tsv,.txt,.xls,.xlsx,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">choose a file</label><span class="formats">Scanned PDFs work too · multi-page and multi-invoice files are fine</span></div>
     <div class="banner" id="parseMsg"></div>
     <div class="invpick" id="invPick">
       <label for="invSel" style="margin:0">Invoice in this file</label>
@@ -110,12 +217,12 @@
       <button class="ghost sm" id="dlAllBtn">Download all as separate CSVs</button>
     </div>
     <div class="banner" id="checkMsg"></div>
-    <p class="hint">Works for any supplier: scanned PDFs too. Up to 4 MB per file. The file is sent to our server and Google Gemini to read it, and is not stored. Every result is cross-checked: each row's qty × rate − discount against the printed taxable value, and the totals against the printed totals.</p>
+    <p class="hint">The file is sent to our server and Google Gemini to be read, and is not stored. Every result is cross-checked: each row's qty × rate − discount against the printed taxable value, and the totals against the printed totals.</p>
   </div>
 
   <!-- STEP 2: INVOICE HEADER -->
-  <div class="card">
-    <h2><span class="step">2</span> Invoice &amp; supplier details</h2>
+  <div class="card" id="s2">
+    <h2><span class="step">02</span> Invoice &amp; supplier details <span class="sub">saved per supplier GSTIN</span></h2>
     <div class="grid-head">
       <div><label>Invoice No</label><input id="invNo" placeholder="014/26/S/1073"></div>
       <div><label>Invoice Date</label><input type="date" id="invDate"></div>
@@ -127,20 +234,20 @@
       <div><label>Party Code</label><input id="party" placeholder="695"></div>
       <div><label>Net Rounding</label><select id="rounding"><option value="none">As-is (keep paise)</option><option value="whole">Nearest whole ₹</option></select></div>
       <div><label>Your (Buyer) GSTIN</label><input id="buyerGstin" placeholder="23AAZFA9766E1ZW"></div>
-      <div class="full" style="display:flex;gap:22px;flex-wrap:wrap;margin-top:2px">
+      <div class="full" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
         <label class="check" title="For suppliers that bill per box while you enter per strip (e.g. GSK). Strips per box come from the pack in the product name, e.g. 10X6 → 10."><input type="checkbox" id="packToStrips"> Convert boxes to strips (pack like 10X6 in the name)</label>
         <label class="check" title="Enter a scheme discount as free goods: free = round(qty × disc%), billed = qty − free, discount 0."><input type="checkbox" id="schemeAsFree"> Enter scheme discount as free goods</label>
       </div>
       <div class="full" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-        <button class="ghost sm" id="saveProfileBtn">💾 Save supplier profile</button>
+        <button class="ghost sm" id="saveProfileBtn">Save supplier profile</button>
         <span id="profStatus" class="hint" style="margin:0"></span>
       </div>
     </div>
   </div>
 
   <!-- STEP 3: GRID -->
-  <div class="card">
-    <h2><span class="step">3</span> Verify line items</h2>
+  <div class="card" id="s3">
+    <h2><span class="step">03</span> Verify line items <span class="sub">every cell is editable · totals update live</span></h2>
     <div class="tablewrap">
       <table id="grid">
         <thead><tr>
@@ -164,8 +271,8 @@
   </div>
 
   <!-- STEP 4: OUTPUT -->
-  <div class="card">
-    <h2><span class="step">4</span> Generate aiocd file</h2>
+  <div class="card" id="s4">
+    <h2><span class="step">04</span> Generate the AIOCD file <span class="sub">import into Marg or any billing software</span></h2>
     <div class="btnrow">
       <button class="green" id="genBtn">Generate &amp; download CSV</button>
       <button class="ghost" id="previewBtn">Preview</button>
@@ -175,6 +282,11 @@
   </div>
 
 </div>
+
+<footer class="foot">
+  <span>Rxtract · a free tool by Ashok Traders, Indore</span>
+  <span><a href="/aiocd">About Rxtract</a> · <a href="/">Ashok Traders home</a></span>
+</footer>
 
 <script>
 /* ============================================================

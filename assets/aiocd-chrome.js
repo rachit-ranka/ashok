@@ -30,7 +30,7 @@
         'justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">' +
           '<a href="index.html" style="color:#8b98a5;text-decoration:none;' +
           'display:inline-flex;align-items:center;gap:6px">' +
-            '<span style="font-size:14px">←</span> Back to AIOCD Converter</a>' +
+            '<span style="font-size:14px">←</span> Back to Rxtract</a>' +
           '<a href="../index.html" style="color:#8b98a5;text-decoration:none">' +
             'Ashok Traders home ↗</a>' +
         '</div>';
