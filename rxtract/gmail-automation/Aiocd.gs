@@ -1,6 +1,6 @@
 /* ============================================================
-   AIOCD WRITER — copied VERBATIM from rxtract/app.html (from "const MONTHS" up to the
-   EDITABLE GRID section). Do not edit here without making the same change in app.html;
+   AIOCD WRITER — copied VERBATIM from rxtract/convert.html (from "const MONTHS" up to the
+   EDITABLE GRID section). Do not edit here without making the same change in convert.html;
    test/parity.test.js checks the two stay byte-identical.
    ============================================================ */
 const MONTHS = {jan:'01',feb:'02',mar:'03',apr:'04',may:'05',jun:'06',jul:'07',aug:'08',sep:'09',oct:'10',nov:'11',dec:'12'};

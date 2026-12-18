@@ -1,16 +1,16 @@
 // Run: node rxtract/gmail-automation/test/parity.test.js
-// 1) The Apps Script AIOCD writer must produce byte-identical output to rxtract/app.html.
+// 1) The Apps Script AIOCD writer must produce byte-identical output to rxtract/convert.html.
 // 2) convertInvoice_ / validate_ behave on mock Gemini output.
 // 3) Every .gs file parses.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
 const dir = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(dir, f), 'utf8');
 
-// --- web app writer (extracted from app.html between the two section markers) ---
-const html = fs.readFileSync(path.join(dir, '..', 'app.html'), 'utf8');
+// --- web app writer (extracted from convert.html between the two section markers) ---
+const html = fs.readFileSync(path.join(dir, '..', 'convert.html'), 'utf8');
 const start = html.indexOf('const MONTHS');
 const end = html.indexOf('/* ============================================================\n   EDITABLE GRID');
-assert(start > 0 && end > start, 'could not locate writer in app.html');
+assert(start > 0 && end > start, 'could not locate writer in convert.html');
 const web = vm.createContext({});
 vm.runInContext(html.slice(start, end) + '\nthis.buildAiocd = buildAiocd;', web);
 
@@ -34,22 +34,22 @@ const items = [
 // The code itself must be a verbatim copy (catches drift that sample outputs might miss) …
 const gasWriter = read('Aiocd.gs');
 assert.strictEqual(gasWriter.slice(gasWriter.search(/^const MONTHS/m)), html.slice(start, end),
-  'Aiocd.gs is out of date: copy the writer from app.html again (from "const MONTHS" to the EDITABLE GRID section)');
+  'Aiocd.gs is out of date: copy the writer from convert.html again (from "const MONTHS" to the EDITABLE GRID section)');
 // … and the outputs must match, for local (CGST+SGST) and inter-state (IGST) invoices.
 for (const gstType of ['LOCAL', 'CENTRAL']) for (const rnd of ['whole', 'none']) {
   const h = Object.assign({}, H, { rounding: rnd, gstType: gstType });
   assert.strictEqual(gas.buildAiocd(items, h).text, web.buildAiocd(items, h).text);
 }
-console.log('✓ writer code and output identical to app.html (LOCAL + CENTRAL)');
+console.log('✓ writer code and output identical to convert.html (LOCAL + CENTRAL)');
 
-// The web converter runs the same conversion + checks: app.html carries a verbatim copy of Convert.gs …
+// The web converter runs the same conversion + checks: convert.html carries a verbatim copy of Convert.gs …
 {
   const conv = read('Convert.gs');
   const cs = html.indexOf('const VALID_GST'), ce = html.indexOf('/* ==== END CONVERT ==== */');
-  assert(cs > 0 && ce > cs, 'could not locate the CONVERT section in app.html');
+  assert(cs > 0 && ce > cs, 'could not locate the CONVERT section in convert.html');
   assert.strictEqual(html.slice(cs, ce), conv.slice(conv.indexOf('const VALID_GST')),
-    'app.html is out of date: copy Convert.gs (from "const VALID_GST" to the end) into its CONVERT section');
-  console.log('✓ app.html convert + checks identical to Convert.gs');
+    'convert.html is out of date: copy Convert.gs (from "const VALID_GST" to the end) into its CONVERT section');
+  console.log('✓ convert.html convert + checks identical to Convert.gs');
 }
 // … and its server (api/_gemini.js) sends Gemini the same schema and, for PDFs, the same prompt as Gemini.gs.
 {

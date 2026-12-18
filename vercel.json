@@ -8,6 +8,16 @@
   },
   "redirects": [
     {
+      "source": "/aiocd/app",
+      "destination": "/rxtract/convert",
+      "permanent": true
+    },
+    {
+      "source": "/rxtract/app",
+      "destination": "/rxtract/convert",
+      "permanent": true
+    },
+    {
       "source": "/aiocd",
       "destination": "/rxtract",
       "permanent": true

@@ -32,9 +32,9 @@ AIOCD writer (the same code as the web converter) builds the H / T / F CSV
   billed qty, free qty, discount % and ₹ value, GST % and the printed taxable value.
 - **Fields extracted per invoice:** invoice number and date, seller name, GSTIN and city, buyer
   GSTIN, IGST or not, taxable total and grand total.
-- **Same pipeline as the web converter.** The web converter (`rxtract/app.html`) sends files to
+- **Same pipeline as the web converter.** The web converter (`rxtract/convert.html`) sends files to
   Gemini with the same schema and prompt (`api/_gemini.js`), then runs a byte-for-byte copy of
-  `Convert.gs` and the same writer (`Aiocd.gs` is a copy of the writer in `rxtract/app.html`).
+  `Convert.gs` and the same writer (`Aiocd.gs` is a copy of the writer in `rxtract/convert.html`).
   A test checks that all the copies stay identical.
 - **LOCAL or CENTRAL is decided automatically:** CENTRAL if IGST is charged or if the seller's
   GSTIN state code differs from yours. You can force it per company.
@@ -392,8 +392,8 @@ Rules of thumb:
 | `Gemini.gs` | The request to Gemini, the instructions it's given, and the expected answer format. Also model selection and error handling. |
 | `Torrent.gs` | Torrent: the web app the Windows script uploads to; fixes the CSV layout, emails and logs the result. |
 | `windows/TorrentUpload.ps1` | Runs on the Windows machine in India: downloads new Torrent CSVs from the portal and uploads them. Settings in `torrent-config.json` (template: `torrent-config.example.json`). |
-| `Convert.gs` | Turns Gemini's answer into AIOCD rows and runs all the accuracy checks. The web converter uses a copy (in `rxtract/app.html`): after editing, copy it there too. |
-| `Aiocd.gs` | The AIOCD CSV writer, copied exactly from `rxtract/app.html`. Don't edit it here alone. |
+| `Convert.gs` | Turns Gemini's answer into AIOCD rows and runs all the accuracy checks. The web converter uses a copy (in `rxtract/convert.html`): after editing, copy it there too. |
+| `Aiocd.gs` | The AIOCD CSV writer, copied exactly from `rxtract/convert.html`. Don't edit it here alone. |
 | `appsscript.json` | Project settings (India time zone). |
 | `test/parity.test.js` | Offline tests: `node rxtract/gmail-automation/test/parity.test.js`. |
 | `README.md` | Short setup guide. |

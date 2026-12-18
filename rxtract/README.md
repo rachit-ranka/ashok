@@ -1,6 +1,6 @@
 # AIOCD web converter
 
-`/rxtract/app` turns a supplier invoice (PDF, including scanned PDFs, or a CSV / Excel export) into an
+`/rxtract/convert` turns a supplier invoice (PDF, including scanned PDFs, or a CSV / Excel export) into an
 AIOCD CSV for Marg. It uses the same pipeline as the Gmail automation (`gmail-automation/`):
 
 ```
@@ -78,7 +78,7 @@ a `USAGE_TOKEN` variable.)
 node scripts/dev-server.js
 ```
 
-Serves the site and the `/api` functions at <http://localhost:8124/rxtract/app>. Put the variables
+Serves the site and the `/api` functions at <http://localhost:8124/rxtract/convert>. Put the variables
 above in `.env.local` (git-ignored) as `KEY=value` lines; at least `GEMINI_API_KEY`.
 
 Tests (no keys needed):

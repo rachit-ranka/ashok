@@ -1,14 +1,14 @@
 /* ============================================================
    Ashok Traders — shared site chrome for the AIOCD tool page.
    Injects a top back-link bar + footer around the converter so
-   rxtract/app.html can stay a PURE, frequently-re-frozen snapshot.
+   rxtract/convert.html can stay a PURE, frequently-re-frozen snapshot.
 
    Usage: add ONE line before </body> in your working converter
-   file (and it carries over when you freeze to app.html):
+   file (and it carries over when you freeze to convert.html):
 
      <script src="../assets/aiocd-chrome.js" defer></script>
 
-   Nothing else in app.html needs to change. Edit the look here,
+   Nothing else in convert.html needs to change. Edit the look here,
    once, and every freeze picks it up automatically.
    ============================================================ */
 (function () {

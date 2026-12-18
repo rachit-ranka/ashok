@@ -109,8 +109,8 @@ Rules of thumb:
   far below that limit.
 - Tests (no Google account needed): `node rxtract/gmail-automation/test/parity.test.js`.
   This also checks that the web converter still runs the same code: `Aiocd.gs` = the writer in
-  `rxtract/app.html`, `Convert.gs` = the copy in `rxtract/app.html`, and `Gemini.gs`'s schema and PDF
-  prompt = `api/_gemini.js`. After editing `Convert.gs`, copy it into `app.html` as well.
+  `rxtract/convert.html`, `Convert.gs` = the copy in `rxtract/convert.html`, and `Gemini.gs`'s schema and PDF
+  prompt = `api/_gemini.js`. After editing `Convert.gs`, copy it into `convert.html` as well.
 - If every request fails with HTTP 429 and `quota_limit_value: "0"` even though AI Studio shows a
   paid tier, that project's standard per-minute quota is stuck at 0. Create a new project in
   AI Studio, link it to the same billing account, and use a key from it. Setting
