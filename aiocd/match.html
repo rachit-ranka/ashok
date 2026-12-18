@@ -175,7 +175,8 @@
   .foot a{color:var(--soft)} .foot a:hover{color:var(--accent)}
 
   /* ---- match page ---- */
-  .sides{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+  .side{min-width:0}
   @media(max-width:860px){.sides{grid-template-columns:1fr}}
   .side h3{margin:0 0 10px;font-size:15px;font-weight:600;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
   .side h3 .tag{font:600 10.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px}
@@ -184,9 +185,9 @@
   .side .drop{padding:30px 18px;font-size:14px}
   .side .drop::before{width:44px;height:44px;margin-bottom:12px;border-radius:13px;background-size:22px}
   .files{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
-  .files li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);font-size:13px}
-  .files li .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:46%}
-  .files li .fs{color:var(--muted);font:12px var(--mono);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .files li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);font-size:13px;min-width:0}
+  .files li .fn{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .files li .fs{grid-column:1/-1;grid-row:2;color:var(--muted);font:12px/1.5 var(--mono);overflow-wrap:anywhere;min-width:0}
   .files li.err .fs{color:var(--danger)}
   .files li.warn .fs{color:var(--warn)}
   .files li .del{margin-left:auto}
@@ -486,6 +487,21 @@ let FORCED = [], BROKEN = new Set();
 
 function notesOf(side){ return FILES[side].filter(f=>f.status==='ok').flatMap(f=>f.notes); }
 
+// "5 credit notes · 9203002689–9203002693 · 15-12-2026" — consecutive numbers as a range, dates once.
+function notesSummary(notes, side){
+  const nos = [...new Set(notes.map(x=>x.note_no).filter(Boolean))];
+  const dates = [...new Set(notes.map(x=>x.note_date).filter(Boolean))].map(d=>dmy(d));
+  const word = side==='debit' ? 'debit note' : 'credit note';
+  let ids;
+  if(!nos.length) ids = 'no number';
+  else if(nos.length===1) ids = nos[0];
+  else {
+    const allNum = nos.every(x=>/^\d+$/.test(x)), sorted = allNum ? nos.slice().sort((a,b)=>a-b) : nos;
+    const consecutive = allNum && sorted.every((x,i)=>i===0 || +x === +sorted[i-1]+1);
+    ids = nos.length+' '+word+'s · '+(consecutive ? sorted[0]+'–'+sorted[sorted.length-1] : nos.join(', '));
+  }
+  return ids + (dates.length ? ' · '+(dates.length>2 ? dates[0]+' … '+dates[dates.length-1] : dates.join(', ')) : '');
+}
 function renderFiles(side){
   const ul = $(side==='debit'?'listDebit':'listCredit');
   ul.innerHTML = FILES[side].map(f=>{
@@ -494,7 +510,7 @@ function renderFiles(side){
     else if(f.status==='err') st = esc(f.error);
     else {
       const n = f.notes.reduce((a,x)=>a+(x.items||[]).length,0);
-      st = f.notes.map(x=>esc((x.note_no||'no number')+(x.note_date?' · '+x.note_date:''))).join(', ')+' · '+n+' line'+(n===1?'':'s')+(f.local?' · read from the sheet':'')+(f.warn?' · '+esc(f.warn):'');
+      st = esc(notesSummary(f.notes, side))+' · '+n+' line'+(n===1?'':'s')+(f.local?' · read from the sheet':'')+(f.warn?' · '+esc(f.warn):'');
     }
     return '<li class="'+(f.status==='err'?'err':f.warn?'warn':'')+'"><span class="fn" title="'+esc(f.name)+'">'+esc(f.name)+'</span><span class="fs">'+st+'</span>'+
       '<button class="del" title="Remove" data-side="'+side+'" data-id="'+f.id+'">×</button></li>';
