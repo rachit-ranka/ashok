@@ -12,6 +12,12 @@ const INVOICE = {
       pts: 86.7, qty: 20, free: 2, discount_pct: 0, discount_value: null, gst_rate: 5, taxable_value: 1734 }] }],
 };
 
+const NOTES = { notes: [{ note_type: 'credit_note', note_no: 'CN-1', note_date: '2026-12-10', issuer_name: 'CIPLA LTD',
+  issuer_gstin: '23ABCDE1234F1Z5', party_name: 'ASHOK TRADERS', party_gstin: '23AAZFA9766E1ZW', references: ['DN/26/0042'],
+  reason: 'Expiry', taxable_total: 1734, gst_total: 86.7, grand_total: 1820.7,
+  items: [{ name: 'AZEE 500 TAB', pack: '3S', batch: 'B123', expiry: '04/2028', mrp: 119.5, rate: 86.7, qty: 20, free: 0,
+    scheme_pct: 0, scheme_value: null, gst_rate: 5, taxable_value: 1734, gst_amount: 86.7, line_total: 1820.7, ref_invoice: '' }] }] };
+
 // --- fake Gemini ---
 const gemini = http.createServer((req, res) => {
   let b = ''; req.on('data', c => b += c); req.on('end', () => {
@@ -24,7 +30,8 @@ const gemini = http.createServer((req, res) => {
     calls.gemini.push({ model, key: req.headers['x-goog-api-key'], body: JSON.parse(b) });
     if (geminiMode === '429') return send(429, { error: { message: 'quota' } });
     if (geminiMode === 'retired' && model === 'gemini-3.1-flash-lite') return send(404, { error: { message: 'not found' } });
-    send(200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(INVOICE) }] } }],
+    const answer = JSON.parse(b).generationConfig.responseSchema.properties.notes ? NOTES : INVOICE;
+    send(200, { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(answer) }] } }],
       usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 300, thoughtsTokenCount: 100 } });
   });
 });
@@ -94,6 +101,21 @@ const listen = s => new Promise(r => s.listen(0, () => r(s.address().port)));
   assert(g.body.contents[0].parts[1].text.includes('23AAZFA9766E1ZW'), 'invalid buyer GSTIN falls back to the default');
   console.log('✓ CSV/Excel text → Gemini text part');
 
+  // 2b) Debit / credit notes: notes schema + the side's prompt; answers {notes}
+  r = await post('doc=note&side=credit&kind=pdf&ext=pdf', pdf);
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  assert.deepStrictEqual(r.json.notes, NOTES.notes);
+  assert(!('invoices' in r.json));
+  g = calls.gemini.pop();
+  assert(g.body.generationConfig.responseSchema.properties.notes);
+  assert(g.body.contents[0].parts[1].text.includes('CREDIT NOTE that a pharmaceutical supplier'));
+  r = await post('doc=note&side=debit&kind=text&ext=xlsx', Buffer.from('### Sheet: DN\nItem,Batch,Qty\nAZEE,B123,20\n'));
+  assert.strictEqual(r.status, 200);
+  g = calls.gemini.pop();
+  assert(g.body.contents[0].parts[1].text.includes('DEBIT NOTE that a pharmaceutical distributor (GSTIN 23AAZFA9766E1ZW)'));
+  assert(g.body.contents[0].parts[1].text.includes('spreadsheet / CSV'));
+  console.log('✓ doc=note: credit (PDF) and debit (Excel text) notes → {notes}');
+
   // 3) Rejected uploads
   assert.strictEqual((await post('kind=pdf', Buffer.from('hello'))).status, 400);
   assert.strictEqual((await post('kind=pdf', Buffer.alloc(0))).status, 400);
@@ -118,21 +140,21 @@ const listen = s => new Promise(r => s.listen(0, () => r(s.address().port)));
   assert.strictEqual((await fetch(base + '/api/usage', { headers: { authorization: 'Bearer nope' } })).status, 401);
   const u = await (await fetch(base + '/api/usage?days=2&recent=50', { headers: { authorization: 'Bearer seecret' } })).json();
   const today = u.days[0];
-  assert.strictEqual(today.requests, 8);
-  assert.strictEqual(today.ok, 4);
+  assert.strictEqual(today.requests, 10);
+  assert.strictEqual(today.ok, 6);
   assert.strictEqual(today.errors, 4);
-  assert.strictEqual(today.invoices, 4);
-  assert.strictEqual(today.items, 4);
-  assert.strictEqual(today.tokens_in, 4000); // 4 OK × 1000; the 429 and the retired-model 404 used none
+  assert.strictEqual(today.invoices, 6);
+  assert.strictEqual(today.items, 6);
+  assert.strictEqual(today.tokens_in, 6000); // 6 OK × 1000; the 429 and the retired-model 404 used none
   assert.strictEqual(today.visitors, 1);
-  assert(Math.abs(today.cost_usd - 4 * (1000 * 0.25 + 400 * 1.5) / 1e6) < 1e-9, String(today.cost_usd));
-  assert.strictEqual(u.recent.length, 8);
+  assert(Math.abs(today.cost_usd - 6 * (1000 * 0.25 + 400 * 1.5) / 1e6) < 1e-9, String(today.cost_usd));
+  assert.strictEqual(u.recent.length, 10);
   assert(!JSON.stringify(u.recent).includes('AZEE'), 'no file contents in the log');
   assert(u.recent.every(e => /^[0-9a-f]{12}$/.test(e.ip)), 'IPs are hashed');
-  console.log('✓ usage counted: 8 requests (other-site 403 not counted), 4 OK, tokens, cost, 1 visitor; no contents, IPs hashed');
+  console.log('✓ usage counted: 10 requests (other-site 403 not counted), 6 OK, tokens, cost, 1 visitor; no contents, IPs hashed');
 
   // 6) Per-IP daily limit
-  process.env.AIOCD_LIMIT_PER_IP_DAY = '5';   // 5 requests so far passed the upload checks
+  process.env.AIOCD_LIMIT_PER_IP_DAY = '7';   // 7 requests so far passed the upload checks
   r = await post('kind=pdf&ext=pdf', pdf);
   assert.strictEqual(r.status, 429); assert(/Daily limit/.test(r.json.error));
   console.log('✓ per-IP daily limit → 429');

@@ -3,11 +3,14 @@
    Body: the file as application/octet-stream (≤ 4 MB, Vercel's request limit is 4.5 MB).
    Query: kind = pdf | text   (text = a CSV / Excel file the browser already turned into text, UTF-8)
           buyer = buyer GSTIN (optional)   ext = original extension, for the usage stats only
+          doc = note, side = debit | credit   → read debit / credit notes instead (aiocd/match.html)
    Answers {document_type, invoices[], model} — the same JSON the Gmail automation gets — and the
    browser turns it into AIOCD rows with the automation's convertInvoice_ (copied into app.html).
+   With doc=note it answers {notes[], model}; the match page compares our debit note with the
+   supplier's credit note.
    Needs GEMINI_API_KEY in the Vercel project's environment variables. Usage: see _usage.js.
    ============================================================ */
-const { extractInvoices } = require('./_gemini');
+const { extractInvoices, extractNotes } = require('./_gemini');
 const usage = require('./_usage');
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -53,12 +56,14 @@ module.exports = async function handler(req, res) {
   const kind = q.get('kind') === 'text' ? 'text' : 'pdf';
   const buyerIn = String(q.get('buyer') || '').trim().toUpperCase();
   const buyer = /^[0-9A-Z]{15}$/.test(buyerIn) ? buyerIn : DEFAULT_BUYER;
+  const isNote = q.get('doc') === 'note';
+  const side = q.get('side') === 'debit' ? 'debit' : 'credit';
   const ext = String(q.get('ext') || kind).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
   const ip = usage.ipHash(usage.clientIp(req));
   const started = Date.now();
   const entry = {
     at: new Date().toISOString(), ip, country: String(req.headers['x-vercel-ip-country'] || ''),
-    kind: ext, bytes: 0, status: 'error', invoices: 0, items: 0, model: '', tokens: { input: 0, output: 0 }, ms: 0, error: '',
+    doc: isNote ? side + '_note' : 'invoice', kind: ext, bytes: 0, status: 'error', invoices: 0, items: 0, model: '', tokens: { input: 0, output: 0 }, ms: 0, error: '',
   };
   const finish = async (status, obj) => {
     entry.ms = Date.now() - started;
@@ -83,6 +88,15 @@ module.exports = async function handler(req, res) {
 
   try {
     const input = kind === 'pdf' ? { kind, bytes: body } : { kind, text: body.toString('utf8') };
+    if (isNote) {
+      const r = await extractNotes(input, buyer, side);
+      const notes = Array.isArray(r.out.notes) ? r.out.notes : [];
+      Object.assign(entry, {
+        status: 'ok', model: r.model, tokens: r.usage, invoices: notes.length,
+        items: notes.reduce((n, nt) => n + ((nt && nt.items) || []).length, 0),
+      });
+      return finish(200, { notes, model: r.model });
+    }
     const r = await extractInvoices(input, buyer);
     const invoices = Array.isArray(r.out.invoices) ? r.out.invoices : [];
     Object.assign(entry, {

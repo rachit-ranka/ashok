@@ -15,6 +15,29 @@ browser: convertInvoice_ + validate_ (verbatim copy of Convert.gs) → OK / REVI
 The endpoint is open to anyone on the site. Spending is capped by the limits set on the Gemini API
 key itself (Google AI Studio / Cloud console).
 
+## Debit note ↔ credit note match (`/aiocd/match`)
+
+Compares the debit note we raise (usually an Excel export, or a PDF) with the credit note the
+company sends back (PDF), and lists every difference in qty, free qty, rate, scheme, GST % and
+amount, with its rupee effect, plus lines not credited and credited lines not in our note.
+
+```
+browser: each file as for the converter (PDF as is, Excel/CSV → text)
+   └─► POST /api/extract?doc=note&side=debit|credit   (NOTE_SCHEMA + notePrompt in api/_gemini.js)
+   ◄── {notes[]}
+browser: MatchCore.compareNotes (aiocd/match-core.js): same batch + product → summed per side →
+       paired (batch first, then name) → compared → table + CSV
+```
+
+Amounts are signed credited − debited: **negative = credited short, positive = credited extra**. Each line's
+difference is split by reason (not credited, qty, rate, scheme/deduction, GST, other). Step 4 has one table per
+reason with a Copy button (pastes as a table into Gmail/Outlook, as rows into Excel); step 5 prints an A4 or A5
+checked slip with the summary by reason, the differing lines, a remarks box and Reviewer 1 / Reviewer 2 signatures.
+
+Several files per side are fine (e.g. one credit note against two debit notes). Wrong pairings can
+be undone and re-paired on the page. Strips vs boxes (qty × k, rate ÷ k, same amount) is recognised
+and not reported as a difference. Tolerances are in `TOL` in match-core.js.
+
 ## Vercel setup (once)
 
 In the Vercel project → **Settings → Environment Variables** (Production, and Preview if you test there):
@@ -66,6 +89,10 @@ node aiocd/gmail-automation/test/parity.test.js
 
 ```bash
 node tests/api.test.js
+```
+
+```bash
+node tests/match.test.js
 ```
 
 The first checks the web converter runs the same code as the automation; the second runs the API
