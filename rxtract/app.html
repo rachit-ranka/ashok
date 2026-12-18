@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <!-- ============================================================
-     AIOCD CONVERTER (web) — same pipeline as the Gmail automation (aiocd/gmail-automation):
+     AIOCD CONVERTER (web) — same pipeline as the Gmail automation (rxtract/gmail-automation):
        file (PDF / CSV / Excel)
          → /api/extract (Vercel function → Gemini, same schema + prompt as Gemini.gs)
          → convertInvoice_ + validate_  (copied VERBATIM from gmail-automation/Convert.gs)
          → editable grid → AIOCD writer  (Aiocd.gs is a verbatim copy of the writer below)
      Excel files are turned into CSV text in the browser (SheetJS) before they are sent.
-     node aiocd/gmail-automation/test/parity.test.js checks the copies stay identical.
+     node rxtract/gmail-automation/test/parity.test.js checks the copies stay identical.
      IGST field placement (T-row f[24]/f[25], F-row f[5]) is a BEST-EFFORT guess pending
      confirmation against Marg's AIOCD import spec — test-import a CENTRAL invoice first.
      ============================================================ -->
@@ -181,14 +181,14 @@
 <body>
 <div class="topbar">
   <div class="topbar-in">
-    <a class="logo" href="/aiocd" aria-label="Rxtract">
+    <a class="logo" href="/rxtract" aria-label="Rxtract">
       <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c8ff3d"/><path d="M9 9h8a4.5 4.5 0 0 1 0 9H9zM9 18v6M15 18l8 7M23 18l-3.6 3.2" fill="none" stroke="#07080b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>R<span class="x">x</span>tract</span>
       <small>by Ashok Traders</small>
     </a>
     <nav class="tb-links">
-      <a class="about" href="/aiocd/match">Match DN ↔ CN</a>
-      <a class="about" href="/aiocd">How it works</a>
+      <a class="about" href="/rxtract/match">Match a credit note</a>
+      <a class="about" href="/rxtract">How it works</a>
       <a class="home" href="/">Ashok Traders ↗</a>
     </nav>
   </div>
@@ -286,7 +286,7 @@
 
 <footer class="foot">
   <span>Rxtract · a free tool by Ashok Traders, Indore</span>
-  <span><a href="/aiocd">About Rxtract</a> · <a href="/">Ashok Traders home</a></span>
+  <span><a href="/rxtract">About Rxtract</a> · <a href="/">Ashok Traders home</a></span>
 </footer>
 
 <script>

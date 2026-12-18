@@ -77,11 +77,11 @@ uploaded (see `.claspignore`); tests and docs stay in git.
 1. Open <https://script.google.com/home/usersettings> and switch **Google Apps Script API** on.
 2. In the Apps Script editor, go to ⚙️ **Project Settings → IDs → Script ID**, copy it, and put
    it in `.clasp.json` in place of `PASTE_SCRIPT_ID_HERE`.
-3. In Terminal, from this folder (`aiocd/gmail-automation`), run
+3. In Terminal, from this folder (`rxtract/gmail-automation`), run
    `npx @google/clasp@3 login`. A browser window opens. Choose the script's account and allow
    access. The login is saved on your computer (`~/.clasprc.json`), not in the repo.
 
-**Everyday commands** (run from `aiocd/gmail-automation`):
+**Everyday commands** (run from `rxtract/gmail-automation`):
 
 | Command | Direction | What it does |
 |---|---|---|
@@ -107,9 +107,9 @@ Rules of thumb:
 - To re-convert a PDF, delete its rows from the log sheet, then run `rescanAll` and `runNow`.
 - Free Gmail accounts get 90 min/day of trigger run time. Idle runs take a few seconds, so this is
   far below that limit.
-- Tests (no Google account needed): `node aiocd/gmail-automation/test/parity.test.js`.
+- Tests (no Google account needed): `node rxtract/gmail-automation/test/parity.test.js`.
   This also checks that the web converter still runs the same code: `Aiocd.gs` = the writer in
-  `aiocd/app.html`, `Convert.gs` = the copy in `aiocd/app.html`, and `Gemini.gs`'s schema and PDF
+  `rxtract/app.html`, `Convert.gs` = the copy in `rxtract/app.html`, and `Gemini.gs`'s schema and PDF
   prompt = `api/_gemini.js`. After editing `Convert.gs`, copy it into `app.html` as well.
 - If every request fails with HTTP 429 and `quota_limit_value: "0"` even though AI Studio shows a
   paid tier, that project's standard per-minute quota is stuck at 0. Create a new project in

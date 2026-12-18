@@ -1,6 +1,6 @@
 # AIOCD web converter
 
-`/aiocd/app` turns a supplier invoice (PDF, including scanned PDFs, or a CSV / Excel export) into an
+`/rxtract/app` turns a supplier invoice (PDF, including scanned PDFs, or a CSV / Excel export) into an
 AIOCD CSV for Marg. It uses the same pipeline as the Gmail automation (`gmail-automation/`):
 
 ```
@@ -15,7 +15,7 @@ browser: convertInvoice_ + validate_ (verbatim copy of Convert.gs) → OK / REVI
 The endpoint is open to anyone on the site. Spending is capped by the limits set on the Gemini API
 key itself (Google AI Studio / Cloud console).
 
-## Debit note ↔ credit note match (`/aiocd/match`)
+## Debit note ↔ credit note match (`/rxtract/match`)
 
 Compares the debit note we raise (usually an Excel export, or a PDF) with the credit note the
 company sends back (PDF), and lists every difference in qty, free qty, rate, scheme, GST % and
@@ -25,7 +25,7 @@ amount, with its rupee effect, plus lines not credited and credited lines not in
 browser: each file as for the converter (PDF as is, Excel/CSV → text)
    └─► POST /api/extract?doc=note&side=debit|credit   (NOTE_SCHEMA + notePrompt in api/_gemini.js)
    ◄── {notes[]}
-browser: MatchCore.compareNotes (aiocd/match-core.js): same batch + product → summed per side →
+browser: MatchCore.compareNotes (rxtract/match-core.js): same batch + product → summed per side →
        paired (batch first, then name) → compared → table + CSV
 ```
 
@@ -60,7 +60,7 @@ briefly, so for spend over time use the Gemini key's usage page in Google AI Stu
 
 (Optional, not set up: connecting **Upstash for Redis** under Vercel → Storage adds
 `KV_REST_API_URL` / `KV_REST_API_TOKEN`; the code then also keeps daily counters, enforces
-`AIOCD_LIMIT_PER_IP_DAY` / `AIOCD_LIMIT_TOTAL_DAY`, and fills the `/aiocd/usage` page, which needs
+`AIOCD_LIMIT_PER_IP_DAY` / `AIOCD_LIMIT_TOTAL_DAY`, and fills the `/rxtract/usage` page, which needs
 a `USAGE_TOKEN` variable.)
 
 ## Limits
@@ -78,13 +78,13 @@ a `USAGE_TOKEN` variable.)
 node scripts/dev-server.js
 ```
 
-Serves the site and the `/api` functions at <http://localhost:8124/aiocd/app>. Put the variables
+Serves the site and the `/api` functions at <http://localhost:8124/rxtract/app>. Put the variables
 above in `.env.local` (git-ignored) as `KEY=value` lines; at least `GEMINI_API_KEY`.
 
 Tests (no keys needed):
 
 ```bash
-node aiocd/gmail-automation/test/parity.test.js
+node rxtract/gmail-automation/test/parity.test.js
 ```
 
 ```bash

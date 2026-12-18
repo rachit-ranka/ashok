@@ -2,7 +2,7 @@
    USAGE TRACKING for the open /api/extract endpoint.
    Stored in Upstash Redis (Vercel → Storage → "Upstash for Redis", which sets KV_REST_API_URL and
    KV_REST_API_TOKEN). Without it, every request is still written to the Vercel function log,
-   but the per-visitor limits are off and /aiocd/usage has nothing to show.
+   but the per-visitor limits are off and /rxtract/usage has nothing to show.
 
    Only metadata is kept: time, country, a salted hash of the IP, file type and size, how many
    invoices/items were read, status, model, tokens and the estimated cost. Never the file or its contents.

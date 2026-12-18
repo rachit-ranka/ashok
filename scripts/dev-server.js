@@ -1,5 +1,5 @@
 // Local preview of the site with its /api functions, like Vercel serves them.
-// Run: node scripts/dev-server.js [port]     (default port 8124), then open http://localhost:8124/aiocd/app
+// Run: node scripts/dev-server.js [port]     (default port 8124), then open http://localhost:8124/rxtract/app
 // Settings: the same environment variables as on Vercel (GEMINI_API_KEY, GEMINI_MODEL, KV_REST_API_URL,
 // KV_REST_API_TOKEN, USAGE_TOKEN, ...), either in the shell or as KEY=value lines in .env.local (git-ignored).
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -26,11 +26,20 @@ function serveStatic(req, res) {
   fs.createReadStream(f).pipe(res);
 }
 
+// vercel.json "redirects" (":path*" patterns), so old /aiocd links behave as on Vercel.
+const REDIRECTS = (JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).redirects || []).map(r => ({
+  re: new RegExp('^' + r.source.replace(/\/:path\*$/, '(?:/(.*))?') + '$'), to: r.destination, code: r.permanent ? 308 : 307 }));
+
 http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x');
+  for (const r of REDIRECTS) {
+    const hit = u.pathname.match(r.re);
+    if (hit) { res.writeHead(r.code, { location: r.to.replace('/:path*', hit[1] ? '/' + hit[1] : '') + u.search }); return res.end(); }
+  }
   const m = new URL(req.url, 'http://x').pathname.match(/^\/api\/([a-z0-9-]+)$/);
   if (!m) return serveStatic(req, res);
   const file = path.join(root, 'api', m[1] + '.js');
   if (!fs.existsSync(file)) { res.statusCode = 404; return res.end('No such function'); }
   try { await require(file)(req, res); }
   catch (e) { console.error(e); if (!res.headersSent) { res.statusCode = 500; res.end(String(e.message)); } }
-}).listen(port, () => console.log('http://localhost:' + port + '/aiocd/app'));
+}).listen(port, () => console.log('http://localhost:' + port + '/rxtract/app'));

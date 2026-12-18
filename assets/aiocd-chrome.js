@@ -1,7 +1,7 @@
 /* ============================================================
    Ashok Traders — shared site chrome for the AIOCD tool page.
    Injects a top back-link bar + footer around the converter so
-   aiocd/app.html can stay a PURE, frequently-re-frozen snapshot.
+   rxtract/app.html can stay a PURE, frequently-re-frozen snapshot.
 
    Usage: add ONE line before </body> in your working converter
    file (and it carries over when you freeze to app.html):

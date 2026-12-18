@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Rxtract — Supplier invoices to AIOCD files for Marg &amp; any billing software | Ashok Traders</title>
-<meta name="description" content="Rxtract turns any supplier's invoice (PDF, scanned PDF, CSV or Excel) into an AIOCD CSV ready to import into Marg or any other billing software, in seconds, with every line checked against the invoice's own totals. Free, no signup. Built by pharma distributor Ashok Traders.">
-<link rel="canonical" href="https://astrhealthcare.in/aiocd">
+<title>Rxtract — Supplier invoices to AIOCD files, and credit notes matched to debit notes | Ashok Traders</title>
+<meta name="description" content="Rxtract turns any supplier's invoice (PDF, scanned PDF, CSV or Excel) into an AIOCD CSV ready to import into Marg or any other billing software, in seconds, with every line checked against the invoice's own totals. It also matches a company's credit note against your debit note and lists every difference in quantity, rate, scheme and GST. Free, no signup. Built by pharma distributor Ashok Traders.">
+<link rel="canonical" href="https://astrhealthcare.in/rxtract">
 <meta property="og:title" content="Rxtract — Invoices in. Marg out.">
 <meta property="og:description" content="Save hours of typing and get entries that match the bill: any supplier invoice to an AIOCD file for Marg or any other billing software. Free, from Ashok Traders.">
-<meta property="og:url" content="https://astrhealthcare.in/aiocd">
+<meta property="og:url" content="https://astrhealthcare.in/rxtract">
 <meta property="og:type" content="website">
 <meta name="theme-color" content="#07080b">
 <link rel="icon" type="image/png" sizes="32x32" href="../assets/ashok-collatorals/favicon/favicon-32x32.png">
@@ -303,6 +303,20 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 10px rgba
 .cost-r:hover{background:rgba(255,255,255,.02)}
 .cost-r b{font:600 12px var(--mono);color:var(--coral);background:rgba(255,107,74,.12);border-radius:6px;padding:5px 8px;white-space:nowrap;align-self:start}
 .cost-r span{font-size:14.5px;color:var(--soft)}
+.newpill{display:inline-flex;align-items:center;gap:10px;margin-top:22px;font:500 13px var(--mono);color:var(--soft);padding:7px 14px 7px 7px;
+  border:1px solid var(--line-2);border-radius:999px;transition:.2s;opacity:0;animation:fade .9s .7s forwards}
+.newpill b{font-weight:600;background:var(--violet,#7c5cff);color:#fff;padding:3px 8px;border-radius:999px;font-size:11px;letter-spacing:.04em}
+.newpill:hover{color:var(--text);border-color:rgba(200,255,61,.5)}
+.mres .cost-r{grid-template-columns:1fr auto auto;align-items:center}
+.mres .cost-r b{font:500 12.5px var(--mono);color:var(--soft);background:none;padding:0}
+.mres .cost-r em{font:600 14px var(--mono);font-style:normal;color:var(--coral);text-align:right;min-width:92px}
+.mres .cost-r em.up{color:var(--volt)}
+.mres .tot{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line)}
+.mres .tot div{padding:16px 18px;border-right:1px solid var(--line)} .mres .tot div:last-child{border-right:none}
+.mres .tot span{display:block;font:500 10.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.mres .tot b{display:block;font:600 17px var(--mono);margin-top:6px;letter-spacing:-.02em}
+.mres .tot b.neg{color:var(--coral)}
+.mcta{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
 .cost-f{padding:20px 26px;background:var(--volt);color:var(--ink);font-weight:600;font-size:15px;display:flex;gap:10px;align-items:center}
 @media(max-width:900px){.acc{grid-template-columns:1fr}.cost{position:relative;top:0}}
 
@@ -532,7 +546,7 @@ footer{border-top:1px solid var(--line);padding:54px 0 44px}
 <nav id="nav">
   <div class="nav-in">
     <div class="nav-pill">
-      <a class="logo" href="/aiocd" aria-label="Rxtract home">
+      <a class="logo" href="/rxtract" aria-label="Rxtract home">
         <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c8ff3d"/><path d="M9 9h8a4.5 4.5 0 0 1 0 9H9zM9 18v6M15 18l8 7M23 18l-3.6 3.2" fill="none" stroke="#07080b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>R<span class="x">x</span>tract</span>
         <small>by Ashok Traders</small>
@@ -540,10 +554,11 @@ footer{border-top:1px solid var(--line);padding:54px 0 44px}
       <div class="nav-links">
         <a href="#savings">Time saved</a>
         <a href="#accuracy">Accuracy</a>
+        <a href="#match">Credit notes</a>
         <a href="#how">How it works</a>
         <a href="#faq">FAQ</a>
       </div>
-      <a class="btn sm" href="/aiocd/app">Open Rxtract <span class="ar"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg></span></a>
+      <a class="btn sm" href="/rxtract/app">Open Rxtract <span class="ar"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg></span></a>
     </div>
   </div>
 </nav>
@@ -564,9 +579,10 @@ footer{border-top:1px solid var(--line);padding:54px 0 44px}
       </h1>
       <p class="hero-sub"><b>Rxtract</b> reads any supplier's invoice (PDF, scanned PDF, CSV or Excel), checks every line against the printed totals and gives you an <b>AIOCD file ready to import into Marg or any other billing software</b>. You save hours of typing, and every entry matches the bill.</p>
       <div class="hero-cta">
-        <a class="btn" href="/aiocd/app">Convert an invoice <span class="ar"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg></span></a>
+        <a class="btn" href="/rxtract/app">Convert an invoice <span class="ar"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg></span></a>
         <a class="btn ghost" href="#how">See how it works</a>
       </div>
+      <a class="newpill" href="/rxtract/match"><b>NEW</b>Match a credit note against your debit note →</a>
       <div class="hero-meta">
         <span><i></i>No signup</span>
         <span><i></i>Any supplier</span>
@@ -735,6 +751,53 @@ footer{border-top:1px solid var(--line);padding:54px 0 44px}
         <div class="cost-r"><b>Rate / GST</b><span>Your purchase ledger and GST input don't match the supplier's.</span></div>
         <div class="cost-f"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg>Rxtract reads it from the bill and checks it.</div>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CREDIT NOTE MATCH ============ -->
+<section class="pad" id="match" style="padding-top:40px">
+  <div class="wrap">
+    <span class="kicker reveal">New · Credit notes</span>
+    <h2 class="h2 reveal d1">Match a<br><span class="serif">credit note.</span></h2>
+    <p class="lede reveal d2">You raise a debit note for expiry or breakage returns; weeks later the company sends a credit note PDF. Rxtract puts the two side by side and shows exactly what was credited short, line by line, so you know what to claim.</p>
+
+    <div class="acc">
+      <div class="pipe reveal">
+        <div class="pp">
+          <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h10l4 4v12H4z"/><path d="M14 4v4h4"/><path d="M20 10v10h-4"/></svg></div>
+          <div><h4>Drop both notes</h4><p>Your debit note as Marg's Excel export (read right in your browser) or a PDF, and the company's credit note PDFs, even several in one file.</p></div>
+        </div>
+        <div class="pp">
+          <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10M7 12h10M7 17h10"/><path d="M3 7h.01M3 12h.01M3 17h.01"/></svg></div>
+          <div><h4>Paired by batch</h4><p>Every line is matched by batch number first, then product name. Batches split over several rows are added up, and strips vs boxes are recognised.</p></div>
+        </div>
+        <div class="pp">
+          <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M5 8l7-5 7 5"/><path d="M5 16h14"/></svg></div>
+          <div><h4>Every difference, in ₹</h4><p>Lines not credited, short quantity, a lower rate, a scheme or deduction taken off, a different GST %: each with its rupee effect. Short is <code>−</code>, extra is <code>+</code>.</p></div>
+        </div>
+        <div class="pp">
+          <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4v-7h16v7h-2"/><path d="M6 14h12v7H6z"/></svg></div>
+          <div><h4>Send it, sign it</h4><p>Copy the “not credited” and “quantity” tables straight into an email to the company, and print an A4 / A5 checked slip with two reviewer signatures.</p></div>
+        </div>
+      </div>
+
+      <div class="cost mres reveal d1" aria-label="Example result of matching a credit note">
+        <div class="cost-h"><span style="color:var(--volt)">Example result</span><h4>Debit note vs credit note, by reason.</h4></div>
+        <div class="tot">
+          <div><span>Debit note</span><b>₹28,410</b></div>
+          <div><span>Credited</span><b>₹24,582</b></div>
+          <div><span>Difference</span><b class="neg">−₹3,828</b></div>
+        </div>
+        <div class="cost-r"><b>Not credited</b><span style="font:500 12px var(--mono);color:var(--muted)">3 lines</span><em>−2,140.50</em></div>
+        <div class="cost-r"><b>Quantity short</b><span style="font:500 12px var(--mono);color:var(--muted)">2 lines</span><em>−612.00</em></div>
+        <div class="cost-r"><b>Scheme / deduction</b><span style="font:500 12px var(--mono);color:var(--muted)">9 lines</span><em>−1,480.20</em></div>
+        <div class="cost-r"><b>GST %</b><span style="font:500 12px var(--mono);color:var(--muted)">12 lines</span><em class="up">+405.30</em></div>
+        <div class="cost-f"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg>Claim the shortfall with the tables attached.</div>
+      </div>
+    </div>
+    <div class="mcta reveal">
+      <a class="btn" href="/rxtract/match">Match a credit note <span class="ar"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg></span></a>
     </div>
   </div>
 </section>
@@ -945,6 +1008,8 @@ footer{border-top:1px solid var(--line);padding:54px 0 44px}
         <p>No. The file is sent to be read by AI, turned into line items and then discarded. We don't keep the file or anything read from it. Your supplier profiles (short code, party code, rounding) are saved only in your own browser.</p></details>
       <details><summary>What if it reads something wrong? <i>+</i></summary>
         <p>Every row is checked against the amounts printed on the invoice. Rows that don't add up are flagged REVIEW, and everything is shown in an editable grid with live totals, so nothing is exported until you've checked it.</p></details>
+      <details><summary>Can it check a company's credit note against my debit note? <i>+</i></summary>
+        <p>Yes. <a href="/rxtract/match" style="color:var(--volt)">Match a credit note</a> takes your debit note (Marg's Excel export or a PDF) and the company's credit note PDFs, pairs every line by batch and lists what was not credited, short quantities, rate, scheme and GST differences with their rupee effect. You can copy the tables into an email to the company and print a checked slip for two reviewers to sign.</p></details>
       <details><summary>Does it really cost nothing? <i>+</i></summary>
         <p>Yes. It's free, with no signup or trial. We built it for our own purchase desk and opened it up for fellow distributors and stockists.</p></details>
       <details><summary>Does it work with my billing software? <i>+</i></summary>
@@ -958,7 +1023,8 @@ footer{border-top:1px solid var(--line);padding:54px 0 44px}
   <div class="wrap">
     <h2 class="reveal">Stop typing.<span class="caret"></span></h2>
     <p class="reveal d1">Turn your next supplier invoice into an import-ready AIOCD file in under a minute, for Marg or any other billing software.</p>
-    <a class="btn reveal d2" href="/aiocd/app">Open Rxtract <span class="ar"><svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg></span></a>
+    <a class="btn ghost reveal d2" href="/rxtract/match" style="margin-right:10px">Match a credit note</a>
+    <a class="btn reveal d2" href="/rxtract/app">Open Rxtract <span class="ar"><svg width="13" height="13" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 6h8M6.5 2.5L10 6l-3.5 3.5"/></svg></span></a>
   </div>
 </section>
 
@@ -966,16 +1032,17 @@ footer{border-top:1px solid var(--line);padding:54px 0 44px}
   <div class="wrap">
     <div class="foot">
       <div>
-        <a class="logo" href="/aiocd">
+        <a class="logo" href="/rxtract">
           <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c8ff3d"/><path d="M9 9h8a4.5 4.5 0 0 1 0 9H9zM9 18v6M15 18l8 7M23 18l-3.6 3.2" fill="none" stroke="#07080b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>R<span class="x">x</span>tract</span>
         </a>
-        <p class="tagline">Supplier invoices to AIOCD files for Marg or any billing software. A free tool by Ashok Traders, Indore.</p>
+        <p class="tagline">Supplier invoices to AIOCD files for Marg or any billing software, and credit notes checked against your debit notes. A free tool by Ashok Traders, Indore.</p>
       </div>
       <div class="foot-cols">
         <div>
           <h4>Rxtract</h4>
-          <a href="/aiocd/app">Open the tool</a>
+          <a href="/rxtract/app">Convert an invoice</a>
+          <a href="/rxtract/match">Match a credit note</a>
           <a href="#how">How it works</a>
           <a href="#savings">Time saved</a>
           <a href="#accuracy">Accurate entries</a>

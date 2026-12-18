@@ -1,5 +1,5 @@
-// Run: node aiocd/gmail-automation/test/parity.test.js
-// 1) The Apps Script AIOCD writer must produce byte-identical output to aiocd/app.html.
+// Run: node rxtract/gmail-automation/test/parity.test.js
+// 1) The Apps Script AIOCD writer must produce byte-identical output to rxtract/app.html.
 // 2) convertInvoice_ / validate_ behave on mock Gemini output.
 // 3) Every .gs file parses.
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');

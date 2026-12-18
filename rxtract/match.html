@@ -3,7 +3,7 @@
      DEBIT NOTE ↔ CREDIT NOTE MATCH (Rxtract)
        our debit note(s) (Excel / CSV / PDF) + the supplier's credit note(s) (PDF)
          → /api/extract?doc=note&side=debit|credit  (Gemini, NOTE_SCHEMA in api/_gemini.js)
-         → MatchCore.compareNotes (aiocd/match-core.js, tested by tests/match.test.js)
+         → MatchCore.compareNotes (rxtract/match-core.js, tested by tests/match.test.js)
          → line-by-line differences in qty, free, rate, scheme, GST and amount → CSV
      ============================================================ -->
 <html lang="en">
@@ -268,13 +268,14 @@
 <body>
 <div class="topbar">
   <div class="topbar-in">
-    <a class="logo" href="/aiocd" aria-label="Rxtract">
+    <a class="logo" href="/rxtract" aria-label="Rxtract">
       <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#c8ff3d"/><path d="M9 9h8a4.5 4.5 0 0 1 0 9H9zM9 18v6M15 18l8 7M23 18l-3.6 3.2" fill="none" stroke="#07080b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       <span>R<span class="x">x</span>tract</span>
       <small>by Ashok Traders</small>
     </a>
     <nav class="tb-links">
-      <a class="about" href="/aiocd/app">Invoice → AIOCD</a>
+      <a class="about" href="/rxtract/app">Convert an invoice</a>
+      <a class="about" href="/rxtract">How it works</a>
       <a class="home" href="/">Ashok Traders ↗</a>
     </nav>
   </div>
@@ -395,7 +396,7 @@
 
 <footer class="foot">
   <span>Rxtract · a free tool by Ashok Traders, Indore</span>
-  <span><a href="/aiocd/app">Invoice → AIOCD</a> · <a href="/aiocd">About Rxtract</a> · <a href="/">Ashok Traders home</a></span>
+  <span><a href="/rxtract/app">Invoice → AIOCD</a> · <a href="/rxtract">About Rxtract</a> · <a href="/">Ashok Traders home</a></span>
 </footer>
 
 <div id="slip"></div>

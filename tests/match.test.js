@@ -1,7 +1,7 @@
 // Run: node tests/match.test.js
-// The debit note ↔ credit note matcher (aiocd/match-core.js) on made-up notes.
+// The debit note ↔ credit note matcher (rxtract/match-core.js) on made-up notes.
 const assert = require('assert');
-const M = require('../aiocd/match-core.js');
+const M = require('../rxtract/match-core.js');
 
 const item = o => Object.assign({ name: '', pack: '', batch: '', expiry: '', mrp: null, rate: null, qty: null, free: 0,
   scheme_pct: 0, scheme_value: null, gst_rate: 5, taxable_value: null, gst_amount: null, line_total: null, ref_invoice: '' }, o);

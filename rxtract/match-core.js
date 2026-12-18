@@ -1,5 +1,5 @@
 /* ============================================================
-   DEBIT NOTE ↔ CREDIT NOTE MATCHER (aiocd/match.html)
+   DEBIT NOTE ↔ CREDIT NOTE MATCHER (rxtract/match.html)
    Pure functions, no DOM: the page loads this file and tests/match.test.js runs it in Node.
 
    Input: notes as /api/extract?doc=note returns them (see NOTE_SCHEMA in api/_gemini.js),

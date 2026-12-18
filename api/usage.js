@@ -1,5 +1,5 @@
 /* ============================================================
-   GET /api/usage — usage of the web converter, for aiocd/usage.html.
+   GET /api/usage — usage of the web converter, for rxtract/usage.html.
    Needs the USAGE_TOKEN environment variable; send it as "Authorization: Bearer <token>".
    Query: days (default 30, max 400), recent (default 200, max 5000).
    ============================================================ */

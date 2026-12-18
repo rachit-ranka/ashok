@@ -1,7 +1,7 @@
 /* ============================================================
    GEMINI EXTRACTION for the web converter: the same request the Gmail automation sends
-   (aiocd/gmail-automation/Gemini.gs). The response schema and the PDF prompt must stay identical
-   to Gemini.gs; aiocd/gmail-automation/test/parity.test.js checks that.
+   (rxtract/gmail-automation/Gemini.gs). The response schema and the PDF prompt must stay identical
+   to Gemini.gs; rxtract/gmail-automation/test/parity.test.js checks that.
    CSV / Excel files arrive here already turned into text by the browser and are sent as text.
    (Files starting with "_" in api/ are helpers, not endpoints.)
    ============================================================ */
@@ -85,7 +85,7 @@ function extractionPrompt(buyerGstin, kind) {
   return lines.join('\n');
 }
 
-/* ---- Debit / credit notes (the /aiocd/match page) ----
+/* ---- Debit / credit notes (the /rxtract/match page) ----
    Not used by the Gmail automation, so not part of the parity check. */
 const NOTE_ITEM_SCHEMA = {
   type: 'OBJECT',

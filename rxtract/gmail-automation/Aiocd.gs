@@ -1,5 +1,5 @@
 /* ============================================================
-   AIOCD WRITER — copied VERBATIM from aiocd/app.html (from "const MONTHS" up to the
+   AIOCD WRITER — copied VERBATIM from rxtract/app.html (from "const MONTHS" up to the
    EDITABLE GRID section). Do not edit here without making the same change in app.html;
    test/parity.test.js checks the two stay byte-identical.
    ============================================================ */

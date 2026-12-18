@@ -1,9 +1,9 @@
 /* ============================================================
-   POST /api/extract — the web converter's Gemini step (aiocd/app.html).
+   POST /api/extract — the web converter's Gemini step (rxtract/app.html).
    Body: the file as application/octet-stream (≤ 4 MB, Vercel's request limit is 4.5 MB).
    Query: kind = pdf | text   (text = a CSV / Excel file the browser already turned into text, UTF-8)
           buyer = buyer GSTIN (optional)   ext = original extension, for the usage stats only
-          doc = note, side = debit | credit   → read debit / credit notes instead (aiocd/match.html)
+          doc = note, side = debit | credit   → read debit / credit notes instead (rxtract/match.html)
    Answers {document_type, invoices[], model} — the same JSON the Gmail automation gets — and the
    browser turns it into AIOCD rows with the automation's convertInvoice_ (copied into app.html).
    With doc=note it answers {notes[], model}; the match page compares our debit note with the
