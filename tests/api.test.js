@@ -101,6 +101,40 @@ const listen = s => new Promise(r => s.listen(0, () => r(s.address().port)));
   assert(g.body.contents[0].parts[1].text.includes('23AAZFA9766E1ZW'), 'invalid buyer GSTIN falls back to the default');
   console.log('✓ CSV/Excel text → Gemini text part');
 
+  // 2a) Photos (web only): the type comes from the bytes, sent inline with the photo hint; the PDF prompt is unchanged
+  const jpg = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.from('fake jpeg bytes')]);
+  const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic'), Buffer.from('fake heic bytes')]);
+  for (const [bytes, mime] of [[jpg, 'image/jpeg'], [heic, 'image/heic']]) {
+    r = await post('kind=image&ext=jpg', bytes);
+    assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+    assert.deepStrictEqual(r.json.invoices, INVOICE.invoices);
+    g = calls.gemini.pop();
+    assert.strictEqual(g.body.contents[0].parts[0].inlineData.mimeType, mime);
+    assert(Buffer.from(g.body.contents[0].parts[0].inlineData.data, 'base64').equals(bytes));
+    assert(g.body.contents[0].parts[1].text.includes('photo or screenshot'));
+  }
+  assert.strictEqual((await post('kind=image&ext=jpg', pdf)).status, 400, 'a PDF sent as an image is refused');
+  assert.strictEqual(calls.gemini.length, 0);
+  console.log('✓ image (JPEG / HEIC) → Gemini inline image + photo hint; non-images refused');
+
+  // 2a') A multi-page invoice photographed page by page: sizes splits the body; one image part per page, in order
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), Buffer.from('fake png')]);
+  r = await post('kind=image&ext=jpg&sizes=' + [jpg.length, png.length, heic.length].join(','), Buffer.concat([jpg, png, heic]));
+  assert.strictEqual(r.status, 200, JSON.stringify(r.json));
+  g = calls.gemini.pop();
+  const parts = g.body.contents[0].parts;
+  assert.deepStrictEqual(parts.slice(0, 3).map(p => p.inlineData.mimeType), ['image/jpeg', 'image/png', 'image/heic']);
+  assert(Buffer.from(parts[1].inlineData.data, 'base64').equals(png));
+  assert(parts[3].text.includes('3 photos or screenshots, one per page, in page order'));
+  r = await post('kind=image&sizes=' + jpg.length + ',5', Buffer.concat([jpg, png]));          // sizes don't add up
+  assert.strictEqual(r.status, 400); assert(/complete/.test(r.json.error));
+  r = await post('kind=image&sizes=' + jpg.length + ',' + pdf.length, Buffer.concat([jpg, pdf])); // page 2 not an image
+  assert.strictEqual(r.status, 400); assert(/Page 2/.test(r.json.error));
+  r = await post('kind=image&sizes=' + Array(11).fill(jpg.length).join(','), Buffer.concat(Array(11).fill(jpg)));
+  assert.strictEqual(r.status, 400); assert(/10 pages/.test(r.json.error));
+  assert.strictEqual(calls.gemini.length, 0);
+  console.log('✓ multi-page photos → one image part per page + page-order hint; bad sizes, non-image page, >10 pages refused');
+
   // 2b) Debit / credit notes: notes schema + the side's prompt; answers {notes}
   r = await post('doc=note&side=credit&kind=pdf&ext=pdf', pdf);
   assert.strictEqual(r.status, 200, JSON.stringify(r.json));
@@ -140,21 +174,21 @@ const listen = s => new Promise(r => s.listen(0, () => r(s.address().port)));
   assert.strictEqual((await fetch(base + '/api/usage', { headers: { authorization: 'Bearer nope' } })).status, 401);
   const u = await (await fetch(base + '/api/usage?days=2&recent=50', { headers: { authorization: 'Bearer seecret' } })).json();
   const today = u.days[0];
-  assert.strictEqual(today.requests, 10);
-  assert.strictEqual(today.ok, 6);
-  assert.strictEqual(today.errors, 4);
-  assert.strictEqual(today.invoices, 6);
-  assert.strictEqual(today.items, 6);
-  assert.strictEqual(today.tokens_in, 6000); // 6 OK × 1000; the 429 and the retired-model 404 used none
+  assert.strictEqual(today.requests, 17);
+  assert.strictEqual(today.ok, 9);
+  assert.strictEqual(today.errors, 8);
+  assert.strictEqual(today.invoices, 9);
+  assert.strictEqual(today.items, 9);
+  assert.strictEqual(today.tokens_in, 9000); // 9 OK × 1000; the 429 and the retired-model 404 used none
   assert.strictEqual(today.visitors, 1);
-  assert(Math.abs(today.cost_usd - 6 * (1000 * 0.25 + 400 * 1.5) / 1e6) < 1e-9, String(today.cost_usd));
-  assert.strictEqual(u.recent.length, 10);
+  assert(Math.abs(today.cost_usd - 9 * (1000 * 0.25 + 400 * 1.5) / 1e6) < 1e-9, String(today.cost_usd));
+  assert.strictEqual(u.recent.length, 17);
   assert(!JSON.stringify(u.recent).includes('AZEE'), 'no file contents in the log');
   assert(u.recent.every(e => /^[0-9a-f]{12}$/.test(e.ip)), 'IPs are hashed');
-  console.log('✓ usage counted: 10 requests (other-site 403 not counted), 6 OK, tokens, cost, 1 visitor; no contents, IPs hashed');
+  console.log('✓ usage counted: 17 requests (other-site 403 not counted), 9 OK, tokens, cost, 1 visitor; no contents, IPs hashed');
 
   // 6) Per-IP daily limit
-  process.env.AIOCD_LIMIT_PER_IP_DAY = '7';   // 7 requests so far passed the upload checks
+  process.env.AIOCD_LIMIT_PER_IP_DAY = '10';   // 10 requests so far passed the upload checks
   r = await post('kind=pdf&ext=pdf', pdf);
   assert.strictEqual(r.status, 429); assert(/Daily limit/.test(r.json.error));
   console.log('✓ per-IP daily limit → 429');

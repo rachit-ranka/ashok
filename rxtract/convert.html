@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <!-- ============================================================
      AIOCD CONVERTER (web) — same pipeline as the Gmail automation (rxtract/gmail-automation):
-       file (PDF / CSV / Excel)
+       file (PDF / CSV / Excel / photo)
          → /api/extract (Vercel function → Gemini, same schema + prompt as Gemini.gs)
          → convertInvoice_ + validate_  (copied VERBATIM from gmail-automation/Convert.gs)
          → editable grid → AIOCD writer  (Aiocd.gs is a verbatim copy of the writer below)
      Excel files are turned into CSV text in the browser (SheetJS) before they are sent.
+     Photos / screenshots (JPEG, PNG, WEBP, HEIC) are a web-only extra: collected in a page tray (one photo per page,
+     up to 10), shrunk in the browser so all pages fit in 4 MB, then read by Gemini as one invoice with an extra
+     prompt line (the Gmail automation doesn't take images).
      node rxtract/gmail-automation/test/parity.test.js checks the copies stay identical.
      IGST field placement (T-row f[24]/f[25], F-row f[5]) is a BEST-EFFORT guess pending
      confirmation against Marg's AIOCD import spec — test-import a CENTRAL invoice first.
@@ -162,6 +165,22 @@
   .drop.dragover::before{transform:translateY(-4px) scale(1.06)}
   .drop.busy{opacity:.55;pointer-events:none}
   .pick{color:var(--accent);cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(200,255,61,.4)}
+  .pages{display:none;margin-top:14px;border:1px solid var(--line2);border-radius:16px;padding:14px;background:var(--panel2)}
+  .pages.show{display:block}
+  .pages.busy{opacity:.55;pointer-events:none}
+  .pages-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-bottom:12px}
+  .pages-head b{color:var(--text);font-weight:600;font-size:13.5px}
+  .pages-list{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+  .pg{position:relative;flex:none;width:108px;height:144px;border:1px solid var(--line2);border-radius:10px;overflow:hidden;background:var(--field)}
+  .pg img{width:100%;height:100%;object-fit:contain;background:#fff;display:block}
+  .pg .pg-alt{display:grid;place-items:center;height:100%;padding:8px;font:11px var(--mono);color:var(--muted);text-align:center;word-break:break-all}
+  .pg-n{position:absolute;top:6px;left:6px;min-width:22px;height:22px;padding:0 6px;display:grid;place-items:center;border-radius:999px;
+    background:var(--accent);color:var(--bg);font:600 11px var(--mono)}
+  .pg-btns{position:absolute;left:0;right:0;bottom:0;display:flex;justify-content:space-between;padding:4px;background:linear-gradient(transparent,rgba(0,0,0,.8))}
+  .pg-btns button{padding:3px 8px;font-size:12px;line-height:1.2;border:none;background:rgba(0,0,0,.55);border-radius:8px}
+  .pg-btns button:disabled{opacity:.25}
+  .pages-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .pages-actions .primary{margin-left:auto}
   .invpick{display:none;margin-top:14px;gap:10px;align-items:center;flex-wrap:wrap}
   .invpick.show{display:flex}
   .invpick select{width:auto;min-width:300px}
@@ -198,7 +217,7 @@
   <div>
     <span class="kick">Free · any supplier · files not stored</span>
     <h1>Convert an <em>invoice.</em></h1>
-    <p>Drop a supplier invoice (PDF, CSV or Excel) from any company. It's read automatically, checked against the invoice's own totals and turned into an AIOCD CSV for Marg or any other billing software. Check the rows, then download. Item code is left blank so your software matches by product name.</p>
+    <p>Drop a supplier invoice (PDF, CSV, Excel or a photo) from any company. It's read automatically, checked against the invoice's own totals and turned into an AIOCD CSV for Marg or any other billing software. Check the rows, then download. Item code is left blank so your software matches by product name.</p>
   </div>
   <nav class="stepper" aria-label="Steps">
     <a href="#s1"><b>1</b>Upload</a><a href="#s2"><b>2</b>Details</a><a href="#s3"><b>3</b>Verify</a><a href="#s4"><b>4</b>Download</a>
@@ -209,8 +228,18 @@
 
   <!-- STEP 1: INPUT -->
   <div class="card" id="s1">
-    <h2><span class="step">01</span> Upload the invoice <span class="sub">PDF · scan · CSV · XLS / XLSX · 4 MB</span></h2>
-    <div class="drop" id="drop">Drag &amp; drop an <b>invoice PDF</b>, <b>CSV</b> or <b>Excel</b> file here, or <label class="pick" style="display:inline;text-transform:none;font:inherit;letter-spacing:0;margin:0"><input type="file" id="fileIn" accept=".pdf,.csv,.tsv,.txt,.xls,.xlsx,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">choose a file</label><span class="formats">Scanned PDFs work too · multi-page and multi-invoice files are fine</span></div>
+    <h2><span class="step">01</span> Upload the invoice <span class="sub">PDF · scan · photo · CSV · XLS / XLSX · 4 MB</span></h2>
+    <div class="drop" id="drop">Drag &amp; drop an <b>invoice PDF</b>, <b>photo</b>, <b>CSV</b> or <b>Excel</b> file here, or <label class="pick" style="display:inline;text-transform:none;font:inherit;letter-spacing:0;margin:0"><input type="file" id="fileIn" multiple accept=".pdf,.csv,.tsv,.txt,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/*" style="display:none">choose a file</label><span class="formats">Scanned PDFs and phone photos work too · multi-page and multi-invoice PDFs are fine · invoice in photos? add one photo per page</span></div>
+    <div class="pages" id="pages">
+      <div class="pages-head"><b id="pagesCount">1 page</b><span>Photos of one invoice, in page order. Add every page, then read the invoice.</span></div>
+      <div class="pages-list" id="pagesList"></div>
+      <div class="pages-actions">
+        <button class="ghost sm" id="addPageBtn">+ Add page</button>
+        <button class="ghost sm" id="clearPagesBtn">Clear</button>
+        <button class="primary sm" id="readPagesBtn">Read invoice</button>
+        <input type="file" id="pageIn" accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/*" multiple hidden>
+      </div>
+    </div>
     <div class="banner" id="parseMsg"></div>
     <div class="invpick" id="invPick">
       <label for="invSel" style="margin:0">Invoice in this file</label>
@@ -680,6 +709,9 @@ const DEFAULT_BUYER = '23AAZFA9766E1ZW';
 const MAX_UPLOAD = 4 * 1024 * 1024;   // Vercel accepts 4.5 MB per request
 const TEXT_EXT = ['csv', 'tsv', 'txt'];
 const SHEET_EXT = ['xls', 'xlsx'];
+const IMAGE_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'];
+const IMAGE_MAX_SIDE = 3000;          // px; larger photos are shrunk before upload (Gemini doesn't read finer detail)
+const MAX_PAGES = 10;                 // page photos per invoice (api/extract.js allows the same)
 const SHEETJS_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
 // Per-supplier defaults, by seller GSTIN, matching COMPANIES in gmail-automation/Config.gs. A saved profile wins.
 const SUPPLIER_DEFAULTS = {
@@ -720,7 +752,47 @@ async function spreadsheetToText(buf, name){
   }).filter(Boolean).join('\n\n');
 }
 
-/** File → {kind:'pdf'|'text', ext, body} ready to POST. PDFs go as they are; CSV/Excel as UTF-8 text. */
+function fileExt(f){ const n=f.name||''; return (n.includes('.') ? n.split('.').pop() : '').toLowerCase(); }
+function isImageFile(f){ return IMAGE_EXT.includes(fileExt(f)) || /^image\//.test(f.type||''); }
+
+/** One page photo → its bytes, at most `budget`. Sent as it is when it fits; otherwise redrawn as a smaller JPEG
+    (this also turns phone photos upright and flattens transparency to white). */
+async function shrinkImage(file, budget, label){
+  const buf = await file.arrayBuffer();
+  const limit = budget<MAX_UPLOAD ? 'each page may be '+mb(budget)+' when there are several' : 'the limit is 4 MB';
+  let bmp = null;
+  try{ bmp = await createImageBitmap(file, {imageOrientation:'from-image'}); }catch(e){}  // HEIC: only Safari can decode it
+  if(!bmp){
+    if(buf.byteLength>budget) throw new Error(label+' is '+mb(buf.byteLength)+' and this browser cannot shrink it ('+limit+'). Save it as a JPEG, or use Safari.');
+    return buf;
+  }
+  try{
+    const long = Math.max(bmp.width, bmp.height);
+    if(long<=IMAGE_MAX_SIDE && buf.byteLength<=budget) return buf;
+    for(const side of [...new Set([IMAGE_MAX_SIDE, 2400, 2000, 1600].map(x=>Math.min(x, long)))]){
+      const k = side/long, c = document.createElement('canvas');
+      c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(bmp, 0, 0, c.width, c.height);
+      for(const q of [0.85, 0.7, 0.6]){
+        const blob = await new Promise(ok=>c.toBlob(ok, 'image/jpeg', q));
+        if(blob && blob.size<=budget) return blob.arrayBuffer();
+      }
+    }
+  } finally { bmp.close(); }
+  throw new Error(label+' is too large to send even after shrinking it ('+limit+'). Crop it to the invoice, or send fewer pages.');
+}
+
+/** Page photos of one invoice → {kind:'image', ext, body, sizes}: the images back to back, all within 4 MB. */
+async function preparePages(files){
+  if(files.length>MAX_PAGES) throw new Error('At most '+MAX_PAGES+' pages per invoice.');
+  const budget = Math.floor(MAX_UPLOAD/files.length), parts = [];
+  for(let i=0;i<files.length;i++) parts.push(await shrinkImage(files[i], budget, files.length>1 ? 'Page '+(i+1) : 'This image'));
+  return {kind:'image', ext:fileExt(files[0])||'img', body:new Blob(parts), sizes:parts.map(p=>p.byteLength)};
+}
+
+/** File → {kind:'pdf'|'text'|'image', ext, body} ready to POST. PDFs go as they are; CSV/Excel as UTF-8 text. */
 async function prepareUpload(file){
   const name = file.name||'file', ext = (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
   const buf = await file.arrayBuffer();
@@ -730,10 +802,11 @@ async function prepareUpload(file){
     if(buf.byteLength>MAX_UPLOAD) throw new Error('This PDF is '+mb(buf.byteLength)+'; the limit is 4 MB. Split it, or save it at a lower scan resolution.');
     return {kind:'pdf', ext:'pdf', body:buf};
   }
+  if(isImageFile(file)) return preparePages([file]);
   let text;
   if(SHEET_EXT.includes(ext)) text = await spreadsheetToText(buf, name);
   else if(TEXT_EXT.includes(ext)) text = '### Sheet: '+name+'\n'+decodeFileText(buf);
-  else throw new Error('".'+(ext||'?')+'" files are not supported. Use a PDF, CSV or Excel (XLS/XLSX) file.');
+  else throw new Error('".'+(ext||'?')+'" files are not supported. Use a PDF, a photo (JPG/PNG/HEIC), or a CSV or Excel (XLS/XLSX) file.');
   if(!text.replace(/^### Sheet:.*$/gm,'').trim()) throw new Error('The file has no data in it.');
   const body = new TextEncoder().encode(text);
   if(body.length>MAX_UPLOAD) throw new Error('This file is too large to read ('+mb(body.length)+' of text; the limit is 4 MB).');
@@ -741,7 +814,8 @@ async function prepareUpload(file){
 }
 
 async function callExtract(up){
-  const qs = 'kind='+up.kind+'&ext='+encodeURIComponent(up.ext)+'&buyer='+encodeURIComponent(buyerGstin());
+  const qs = 'kind='+up.kind+'&ext='+encodeURIComponent(up.ext)+'&buyer='+encodeURIComponent(buyerGstin())+
+    (up.sizes && up.sizes.length>1 ? '&sizes='+up.sizes.join(',') : '');
   let res;
   try{ res = await fetch('/api/extract?'+qs, {method:'POST', headers:{'content-type':'application/octet-stream'}, body:up.body}); }
   catch(e){ throw new Error('Could not reach the converter server. Check your internet connection and try again.'); }
@@ -823,21 +897,21 @@ function onTotals(F){
   }
 }
 
-async function handleFile(file){
-  if(!file) return;
-  const msg=$('parseMsg'), drop=$('drop');
+/** Read one upload (a file, or the page photos): label names it in messages; prepare() → what callExtract sends. */
+async function readUpload(label, prepare){
+  const msg=$('parseMsg'), drop=$('drop'), pages=$('pages');
   hideBanner($('checkMsg')); $('invPick').classList.remove('show');
-  drop.classList.add('busy');
-  bannerHtml(msg,'warn','<span class="spin"></span>Reading <b>'+esc(file.name)+'</b>… this usually takes 5 to 30 seconds.');
+  drop.classList.add('busy'); pages.classList.add('busy');
+  bannerHtml(msg,'warn','<span class="spin"></span>Reading <b>'+esc(label)+'</b>… this usually takes 5 to 30 seconds.');
   try{
-    const up = await prepareUpload(file);
+    const up = await prepare();
     const j = await callExtract(up);
     const invs = (j.invoices||[]).filter(inv=> inv && ((inv.items||[]).length || inv.invoice_no));
     if(j.document_type==='other' || !invs.length){
-      banner(msg,'err','No purchase invoice found in '+file.name+' (it may be a statement, order or price list). Nothing was converted.');
+      banner(msg,'err','No purchase invoice found in '+label+' (it may be a statement, order or price list). Nothing was converted.');
       return;
     }
-    DOC = {fileName:file.name, invoices:invs, profiles:invs.map(profileFor), results:[], edits:[], current:-1};
+    DOC = {fileName:label, invoices:invs, profiles:invs.map(profileFor), results:[], edits:[], current:-1};
     DOC.results = invs.map((_,i)=>convertAt(i));
     const sel=$('invSel');
     sel.innerHTML = DOC.results.map((r,i)=>'<option value="'+i+'">'+esc('Invoice '+(r.H.invNo||'?')+' · '+(r.H.invDate||'no date')+' · '+r.items.length+' item(s)'+(r.checks.length?' · REVIEW':' · OK'))+'</option>').join('');
@@ -845,11 +919,73 @@ async function handleFile(file){
     showInvoice(0);
     const n = DOC.results.reduce((a,r)=>a+r.items.length,0);
     const credit = j.document_type==='credit_note';
-    banner(msg, credit?'warn':'ok', 'Read '+(invs.length>1? invs.length+' invoices':'the invoice')+' ('+n+' item(s)) from '+file.name+'.'+
+    banner(msg, credit?'warn':'ok', 'Read '+(invs.length>1? invs.length+' invoices':'the invoice')+' ('+n+' item(s)) from '+label+'.'+
       (credit?' ⚠ This looks like a CREDIT NOTE, not a purchase invoice.':'')+(invs.length>1?' Pick each invoice above to check it.':'')+' Verify every row, then Generate.');
   }catch(e){ banner(msg,'err',e.message); }
-  finally{ drop.classList.remove('busy'); $('fileIn').value=''; }
+  finally{ drop.classList.remove('busy'); pages.classList.remove('busy'); }
 }
+function handleFile(file){
+  if(!file) return;
+  clearPages();
+  return readUpload(file.name, ()=>prepareUpload(file));
+}
+
+/* ---- Page photos: an invoice photographed page by page, read as one invoice ---- */
+let PAGES = [];   // [{file, url}] in page order
+function renderPages(){
+  $('pages').classList.toggle('show', PAGES.length>0);
+  $('pagesCount').textContent = PAGES.length+(PAGES.length===1?' page':' pages');
+  $('readPagesBtn').textContent = PAGES.length>1 ? 'Read '+PAGES.length+'-page invoice' : 'Read invoice';
+  $('addPageBtn').disabled = PAGES.length>=MAX_PAGES;
+  $('pagesList').innerHTML = PAGES.map((p,i)=>'<div class="pg" title="'+esc(p.file.name)+'">'+
+    '<img src="'+p.url+'" alt="Page '+(i+1)+'">'+
+    '<span class="pg-n">'+(i+1)+'</span><div class="pg-btns">'+
+    '<button data-i="'+i+'" data-mv="-1" title="Move earlier"'+(i===0?' disabled':'')+'>◀</button>'+
+    '<button data-i="'+i+'" data-rm="1" title="Remove this page">×</button>'+
+    '<button data-i="'+i+'" data-mv="1" title="Move later"'+(i===PAGES.length-1?' disabled':'')+'>▶</button></div></div>').join('');
+  // HEIC photos have no preview outside Safari: show the file name instead
+  $('pagesList').querySelectorAll('img').forEach((img,i)=>{ const name=PAGES[i].file.name;
+    img.onerror = ()=>{ const t=document.createElement('span'); t.className='pg-alt'; t.textContent=name; img.replaceWith(t); }; });
+}
+function addPages(files){
+  const room = MAX_PAGES-PAGES.length;
+  files.slice(0, room).forEach(f=>PAGES.push({file:f, url:URL.createObjectURL(f)}));
+  renderPages();
+  if(files.length>room) banner($('parseMsg'),'warn','An invoice can have at most '+MAX_PAGES+' page photos; '+(files.length-room)+' were left out.');
+  else banner($('parseMsg'),'ok', PAGES.length===1
+    ? 'Photo added. If the invoice has more pages, add them with “+ Add page”, then Read invoice.'
+    : PAGES.length+' pages ready, in the order shown. Add more or reorder, then Read.');
+}
+function clearPages(){ PAGES.forEach(p=>URL.revokeObjectURL(p.url)); PAGES=[]; renderPages(); }
+/** Files picked, dropped or pasted: photos go to the page tray; one PDF / CSV / Excel file is read at once. */
+function handleFiles(files){
+  if(!files.length) return;
+  if(files.every(isImageFile)) return addPages(files);
+  if(files.length>1){ banner($('parseMsg'),'err','Choose one PDF, CSV or Excel file, or photos of the pages of one invoice.'); return; }
+  handleFile(files[0]);
+}
+$('pagesList').onclick = e=>{
+  const b = e.target.closest('button'); if(!b) return;
+  const i = +b.dataset.i;
+  if(b.dataset.rm){ URL.revokeObjectURL(PAGES[i].url); PAGES.splice(i,1); }
+  else { const j = i + +b.dataset.mv; [PAGES[i], PAGES[j]] = [PAGES[j], PAGES[i]]; }
+  renderPages();
+  if(!PAGES.length) hideBanner($('parseMsg'));
+};
+$('addPageBtn').onclick = ()=>$('pageIn').click();
+$('pageIn').onchange = e=>{ const f=[...e.target.files]; e.target.value=''; addPages(f.filter(isImageFile)); };
+$('clearPagesBtn').onclick = ()=>{ clearPages(); hideBanner($('parseMsg')); };
+$('readPagesBtn').onclick = ()=>{
+  if(!PAGES.length) return;
+  const label = PAGES.length>1 ? PAGES.length+' page photos ('+PAGES[0].file.name+' …)' : PAGES[0].file.name;
+  readUpload(label, ()=>preparePages(PAGES.map(p=>p.file)));
+};
+// Screenshots can be pasted straight in (Ctrl/Cmd+V) when you're not typing in a field.
+document.addEventListener('paste', e=>{
+  if(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
+  const files = [...((e.clipboardData && e.clipboardData.files) || [])].filter(isImageFile);
+  if(files.length){ e.preventDefault(); addPages(files); }
+});
 
 $('invSel').onchange = e=>showInvoice(+e.target.value);
 ['packToStrips','schemeAsFree'].forEach(id=>{
@@ -873,11 +1009,11 @@ $('saveProfileBtn').onclick = ()=>{
   ps.style.color='var(--accent2)';
 };
 
-$('fileIn').onchange = e=>handleFile(e.target.files[0]);
+$('fileIn').onchange = e=>{ const f=[...e.target.files]; e.target.value=''; handleFiles(f); };
 const drop = $('drop');
 ['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('dragover');}));
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('dragover');}));
-drop.addEventListener('drop',e=>handleFile(e.dataTransfer.files[0]));
+drop.addEventListener('drop',e=>handleFiles([...e.dataTransfer.files]));
 
 function download(filename, text){
   const blob = new Blob([text],{type:'text/csv'});

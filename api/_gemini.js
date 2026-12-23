@@ -3,6 +3,7 @@
    (rxtract/gmail-automation/Gemini.gs). The response schema and the PDF prompt must stay identical
    to Gemini.gs; rxtract/gmail-automation/test/parity.test.js checks that.
    CSV / Excel files arrive here already turned into text by the browser and are sent as text.
+   Images (photos / screenshots of an invoice) are a web-only extra: sent inline with their own prompt line.
    (Files starting with "_" in api/ are helpers, not endpoints.)
    ============================================================ */
 const GEMINI_BASE = process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com/v1beta/';
@@ -57,8 +58,9 @@ const RESPONSE_SCHEMA = {
   required: ['document_type', 'invoices'],
 };
 
-/** Same rules as extractionPrompt_ in Gemini.gs. kind 'text' = a CSV/Excel export, given as text. */
-function extractionPrompt(buyerGstin, kind) {
+/** Same rules as extractionPrompt_ in Gemini.gs. kind 'text' = a CSV/Excel export, given as text;
+    'image' = photos or screenshots, `pages` of them (web converter only). */
+function extractionPrompt(buyerGstin, kind, pages) {
   const lines = [
     'You are reading an Indian pharmaceutical GST purchase invoice (PDF) that a supplier sent to the buyer whose GSTIN is ' + buyerGstin + '.',
     'Extract every invoice in the file and every product line item. Rules:',
@@ -81,6 +83,14 @@ function extractionPrompt(buyerGstin, kind) {
       'The invoice was exported as a spreadsheet / CSV and is given below as text, not as a PDF. Each sheet starts with a "### Sheet:" line. ' +
       'One row is usually one line item; free/scheme stock may be a separate row with rate 0. ' +
       'Dates may be Excel serial numbers (days since 1899-12-30) or DD.MM.YYYY.');
+  }
+  if (kind === 'image') {
+    lines.splice(1, 0,
+      (pages > 1
+        ? 'The invoice is given as ' + pages + ' photos or screenshots, one per page, in page order, not as a PDF. They may be tilted, curled, shadowed or partly out of focus. '
+        : 'The invoice is given as a photo or screenshot, not as a PDF. It may be tilted, curled, shadowed or partly out of focus. ') +
+      'Read every value from the image itself; if a value cannot be read with confidence, treat it as not printed. ' +
+      'If only part of the invoice is in the picture, extract the line items that are visible.');
   }
   return lines.join('\n');
 }
@@ -205,11 +215,11 @@ async function runExtraction(input, prompt, schema) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new GeminiError('GEMINI_API_KEY is not set on the server.', 500);
   let model = String(process.env.GEMINI_MODEL || DEFAULT_MODEL).trim().replace(/^models\//, '');
-  const filePart = input.kind === 'pdf'
-    ? { inlineData: { mimeType: 'application/pdf', data: input.bytes.toString('base64') } }
-    : { text: input.text };
+  const fileParts = input.kind === 'text' ? [{ text: input.text }]
+    : input.kind === 'image' ? input.pages.map(p => ({ inlineData: { mimeType: p.mime, data: p.bytes.toString('base64') } }))
+    : [{ inlineData: { mimeType: 'application/pdf', data: input.bytes.toString('base64') } }];
   const body = {
-    contents: [{ role: 'user', parts: [filePart, { text: prompt }] }],
+    contents: [{ role: 'user', parts: [...fileParts, { text: prompt }] }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: schema },
   };
   if (process.env.GEMINI_SERVICE_TIER) body.service_tier = process.env.GEMINI_SERVICE_TIER;
@@ -245,11 +255,11 @@ async function runExtraction(input, prompt, schema) {
 
 /**
  * Read the invoices in one file.
- * @param input  {kind:'pdf', bytes:Buffer} or {kind:'text', text:string}
+ * @param input  {kind:'pdf', bytes:Buffer}, {kind:'image', pages:[{bytes:Buffer, mime:'image/jpeg'|…}]} or {kind:'text', text:string}
  * @returns {out:{document_type, invoices}, model, usage:{input, output}}
  */
 function extractInvoices(input, buyerGstin) {
-  return runExtraction(input, extractionPrompt(buyerGstin, input.kind), RESPONSE_SCHEMA);
+  return runExtraction(input, extractionPrompt(buyerGstin, input.kind, input.pages ? input.pages.length : 1), RESPONSE_SCHEMA);
 }
 
 /** Read the debit / credit notes in one file. side: 'debit' | 'credit'. → {out:{notes}, model, usage} */

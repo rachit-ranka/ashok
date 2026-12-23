@@ -1,7 +1,12 @@
 /* ============================================================
    POST /api/extract — the web converter's Gemini step (rxtract/convert.html).
    Body: the file as application/octet-stream (≤ 4 MB, Vercel's request limit is 4.5 MB).
-   Query: kind = pdf | text   (text = a CSV / Excel file the browser already turned into text, UTF-8)
+   Query: kind = pdf | text | image   (text = a CSV / Excel file the browser already turned into text, UTF-8;
+                                       image = photos / screenshots of the invoice: JPEG, PNG, WEBP or HEIC.
+                                       Web only: the Gmail automation reads PDFs and spreadsheets.)
+          sizes = for kind=image, the byte length of each page image, comma-separated, in page order: the body is
+                  those images one after another (a multi-page invoice photographed page by page, ≤ 10 pages).
+                  Without sizes the body is one image.
           buyer = buyer GSTIN (optional)   ext = original extension, for the usage stats only
           doc = note, side = debit | credit   → read debit / credit notes instead (rxtract/match.html)
    Answers {document_type, invoices[], model} — the same JSON the Gmail automation gets — and the
@@ -14,7 +19,38 @@ const { extractInvoices, extractNotes } = require('./_gemini');
 const usage = require('./_usage');
 
 const MAX_BYTES = 4 * 1024 * 1024;
+const MAX_PAGES = 10;
 const DEFAULT_BUYER = '23AAZFA9766E1ZW';
+
+/** Split a kind=image body into its page images (see `sizes` above). → [{bytes, mime}] or an error message. */
+function splitPages(body, sizesParam) {
+  const sizes = sizesParam == null || sizesParam === '' ? [body.length] : String(sizesParam).split(',').map(Number);
+  if (sizes.length > MAX_PAGES) return 'At most ' + MAX_PAGES + ' pages per invoice.';
+  if (!sizes.every(n => Number.isInteger(n) && n > 0) || sizes.reduce((a, n) => a + n, 0) !== body.length) {
+    return 'The page images did not arrive complete. Please try again.';
+  }
+  const pages = []; let at = 0;
+  for (let i = 0; i < sizes.length; i++) {
+    const bytes = body.slice(at, at += sizes[i]), mime = imageMime(bytes);
+    if (!mime) return (sizes.length > 1 ? 'Page ' + (i + 1) + ' is' : 'This file is') + ' not a JPEG, PNG, WEBP or HEIC image.';
+    pages.push({ bytes, mime });
+  }
+  return pages;
+}
+
+/** The image type from the file's first bytes (not from what the browser claims), or ''. Gemini reads all of these. */
+function imageMime(b) {
+  if (b.length < 12) return '';
+  if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return 'image/jpeg';
+  if (b.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))) return 'image/png';
+  if (b.slice(0, 4).toString('latin1') === 'RIFF' && b.slice(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  if (b.slice(4, 8).toString('latin1') === 'ftyp') {   // iPhone photos
+    const brand = b.slice(8, 12).toString('latin1');
+    if (/^(heic|heix|hevc|hevx|heim|heis)$/.test(brand)) return 'image/heic';
+    if (/^(mif1|msf1|heif)$/.test(brand)) return 'image/heif';
+  }
+  return '';
+}
 
 function send(res, status, obj) {
   res.statusCode = status;
@@ -53,7 +89,7 @@ module.exports = async function handler(req, res) {
   if (!originAllowed(req)) return send(res, 403, { error: 'Not allowed from this site.' });
 
   const q = new URL(req.url, 'http://x').searchParams;
-  const kind = q.get('kind') === 'text' ? 'text' : 'pdf';
+  const kind = ['text', 'image'].includes(q.get('kind')) ? q.get('kind') : 'pdf';
   const buyerIn = String(q.get('buyer') || '').trim().toUpperCase();
   const buyer = /^[0-9A-Z]{15}$/.test(buyerIn) ? buyerIn : DEFAULT_BUYER;
   const isNote = q.get('doc') === 'note';
@@ -82,12 +118,14 @@ module.exports = async function handler(req, res) {
   if (kind === 'pdf' && body.slice(0, 5).toString('latin1') !== '%PDF-') {
     entry.error = 'not a pdf'; return finish(400, { error: 'This file is not a PDF.' });
   }
+  const pages = kind === 'image' ? splitPages(body, q.get('sizes')) : null;
+  if (typeof pages === 'string') { entry.error = 'bad image upload'; return finish(400, { error: pages }); }
 
   const limited = await usage.checkLimits(ip);
   if (limited) { entry.status = 'limited'; entry.error = limited; return finish(429, { error: limited }); }
 
   try {
-    const input = kind === 'pdf' ? { kind, bytes: body } : { kind, text: body.toString('utf8') };
+    const input = kind === 'text' ? { kind, text: body.toString('utf8') } : kind === 'image' ? { kind, pages } : { kind, bytes: body };
     if (isNote) {
       const r = await extractNotes(input, buyer, side);
       const notes = Array.isArray(r.out.notes) ? r.out.notes : [];
