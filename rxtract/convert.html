@@ -247,7 +247,7 @@
       <button class="ghost sm" id="dlAllBtn">Download all as separate CSVs</button>
     </div>
     <div class="banner" id="checkMsg"></div>
-    <p class="hint">The file is sent to our server and Google Gemini to be read, and is not stored. Every result is cross-checked: each row's qty × rate − discount against the printed taxable value, and the totals against the printed totals.</p>
+    <p class="hint">The file is sent to our server and Google Gemini to be read, and is not stored; we keep only the name and GSTIN of the party it is billed to, to see who uses Rxtract. Every result is cross-checked: each row's qty × rate − discount against the printed taxable value, and the totals against the printed totals.</p>
   </div>
 
   <!-- STEP 2: INVOICE HEADER -->
@@ -263,9 +263,8 @@
       <div><label>Place / City</label><input id="place" placeholder="INDORE"></div>
       <div><label>Party Code</label><input id="party" placeholder="695"></div>
       <div><label>Net Rounding</label><select id="rounding"><option value="none">As-is (keep paise)</option><option value="whole">Nearest whole ₹</option></select></div>
-      <div><label>Your (Buyer) GSTIN</label><input id="buyerGstin" placeholder="23AAZFA9766E1ZW"></div>
       <div class="full" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
-        <label class="check" title="For suppliers that bill per box while you enter per strip (e.g. GSK). Strips per box come from the pack in the product name, e.g. 10X6 → 10."><input type="checkbox" id="packToStrips"> Convert boxes to strips (pack like 10X6 in the name)</label>
+        <label class="check" title="For suppliers that bill per box while you enter per strip (e.g. GSK). Strips per box come from the pack in the product name, e.g. 10X6 or 10*10 → 10."><input type="checkbox" id="packToStrips"> Convert boxes to strips (pack like 10X6 or 10*10 in the name)</label>
         <label class="check" title="Enter a scheme discount as free goods: free = round(qty × disc%), billed = qty − free, discount 0."><input type="checkbox" id="schemeAsFree"> Enter scheme discount as free goods</label>
       </div>
       <div class="full" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
@@ -305,6 +304,7 @@
     <h2><span class="step">04</span> Generate the AIOCD file <span class="sub">import into Marg or any billing software</span></h2>
     <div class="btnrow">
       <button class="green" id="genBtn">Generate &amp; download CSV</button>
+      <button class="ghost" id="shareBtn" hidden>Share / email CSV</button>
       <button class="ghost" id="previewBtn">Preview</button>
     </div>
     <div class="banner" id="genMsg"></div>
@@ -563,11 +563,13 @@ function toGridItem_(it) {
 /**
  * Strips per box from the pack written in a product name, e.g. "AUGMENTIN 625 DUO TAB 10X6" → 10.
  * The number before the LAST "X" ("20X7" → 20, "1X10G" → 1), as the old web GSK importer did.
- * Returns {factor, found}; found=false when the text has no pack like "10X6" or "X20G" at all.
+ * Some suppliers (e.g. Modi Mundipharma) write the pack with a star instead: "10*10", "10 * 10", "2*6" → 10, 10, 2.
+ * A star (or ×) counts only between two numbers, so a footnote star like "DOLO 650*" is not a pack.
+ * Returns {factor, found}; found=false when the text has no pack like "10X6", "10*10" or "X20G" at all.
  */
 function stripsPerBox_(s) {
   s = String(s || '');
-  const ms = [...s.matchAll(/(\d+)\s*[Xx]/g)];
+  const ms = [...s.matchAll(/(\d+)\s*(?:[Xx]|[*×](?=\s*\d))/g)];
   if (ms.length) { const f = parseInt(ms[ms.length - 1][1], 10); return { factor: f > 0 ? f : 1, found: true }; }
   return { factor: 1, found: /[Xx]\s*\d/.test(s) }; // "X20G" / "X1": a single unit, nothing to convert
 }
@@ -654,7 +656,7 @@ function convertInvoice_(inv, profile, labelName, buyerGstin, entryIso) {
   const billedTotals = items === asBilled ? out.totals : buildAiocd(asBilled, H).totals;
   const checks = validate_(inv, raw, asBilled, H, billedTotals, buyerGstin);
   if (packs) packs.forEach((p, i) => {
-    if (!p.found) checks.push('Row ' + (i + 1) + ' (' + (items[i].name || '?').slice(0, 30) + '): no box size like 10X6 in the name, left per box');
+    if (!p.found) checks.push('Row ' + (i + 1) + ' (' + (items[i].name || '?').slice(0, 30) + '): no box size like 10X6 or 10*10 in the name, left per box');
   });
   return { text: out.text, totals: out.totals, H: H, items: items, checks: checks };
 }
@@ -705,7 +707,6 @@ function csvFileName_(H, needsReview) {
 /* ============================================================
    FILE → /api/extract (Gemini) → convertInvoice_ → grid
    ============================================================ */
-const DEFAULT_BUYER = '23AAZFA9766E1ZW';
 const MAX_UPLOAD = 4 * 1024 * 1024;   // Vercel accepts 4.5 MB per request
 const TEXT_EXT = ['csv', 'tsv', 'txt'];
 const SHEET_EXT = ['xls', 'xlsx'];
@@ -724,7 +725,6 @@ function bannerHtml(el,type,html){ el.className='banner show '+type; el.innerHTM
 function hideBanner(el){ el.className='banner'; }
 function $(id){ return document.getElementById(id); }
 function todayIso(){ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
-function buyerGstin(){ return (val('buyerGstin')||DEFAULT_BUYER).toUpperCase(); }
 function mb(n){ return (n/1048576).toFixed(1)+' MB'; }
 
 function decodeFileText(buf){
@@ -814,7 +814,7 @@ async function prepareUpload(file){
 }
 
 async function callExtract(up){
-  const qs = 'kind='+up.kind+'&ext='+encodeURIComponent(up.ext)+'&buyer='+encodeURIComponent(buyerGstin())+
+  const qs = 'kind='+up.kind+'&ext='+encodeURIComponent(up.ext)+
     (up.sizes && up.sizes.length>1 ? '&sizes='+up.sizes.join(',') : '');
   let res;
   try{ res = await fetch('/api/extract?'+qs, {method:'POST', headers:{'content-type':'application/octet-stream'}, body:up.body}); }
@@ -846,7 +846,9 @@ const HEAD_FIELDS = ['invNo','invDate','entryDate','gstType','company','supCode'
 
 function convertAt(i){
   const inv = DOC.invoices[i];
-  return convertInvoice_(inv, DOC.profiles[i], (inv.seller_name||'').trim() || 'SUPPLIER', buyerGstin(), val('entryDate')||todayIso());
+  // Open to any buyer: the buyer is whoever the invoice is billed to. That decides LOCAL vs CENTRAL
+  // and, matching itself, never raises the Gmail automation's 'not our GSTIN' check.
+  return convertInvoice_(inv, DOC.profiles[i], (inv.seller_name||'').trim() || 'SUPPLIER', String(inv.buyer_gstin||'').trim().toUpperCase(), val('entryDate')||todayIso());
 }
 function setHeader(H){
   HEAD_FIELDS.forEach(k=>{ if(H[k]!=null && H[k]!=='') $(k).value = H[k]; else if(k!=='entryDate') $(k).value = ''; });
@@ -1031,6 +1033,31 @@ $('genBtn').onclick = ()=>{
   if(H.gstType==='CENTRAL') msg += ' ⚠ Interstate (IGST) invoice: the IGST field position in this CSV is a best-effort placement, unverified against Marg — please test-import and confirm before relying on it.';
   banner(gm,'ok',msg);
 };
+/* Share: on a phone, invoices are photographed there but the CSV is imported on
+   the PC, so hand the file to the system share sheet (Gmail, Outlook, WhatsApp,
+   Drive...). Shown only where the browser can share files. */
+function csvFile(name, text){ return new File([text], name, {type:'text/csv'}); }
+const CAN_SHARE_FILES = (()=>{ try{ return !!(navigator.canShare && navigator.canShare({files:[csvFile('t.csv','x')]})); }catch(e){ return false; } })();
+if(CAN_SHARE_FILES) $('shareBtn').hidden = false;
+$('shareBtn').onclick = async ()=>{
+  const items = readGrid(); const H = readHeader();
+  const gm = $('genMsg');
+  if(items.length===0){ banner(gm,'warn','No line items to export. Add rows first.'); return; }
+  const {text,totals} = buildAiocd(items,H);
+  const name = csvFileName_(H, false);
+  const what = 'Purchase invoice '+(H.invNo||'')+(H.company?' from '+H.company:'')+(H.invDate?' dated '+H.invDate:'');
+  try{
+    await navigator.share({
+      files:[csvFile(name,text)],
+      title:name,
+      text:what.replace(/\s+/g,' ').trim()+' — '+items.length+' items, total ₹'+totals.total.toFixed(2)+'. AIOCD CSV attached, made with Rxtract.'
+    });
+    banner(gm,'ok','Shared '+name+'.');
+  }catch(e){
+    if(e && e.name==='AbortError') return;   // closed the share sheet
+    banner(gm,'warn','Could not share the file here ('+(e&&e.message||e)+'). Use Generate & download instead.');
+  }
+};
 $('dlAllBtn').onclick = ()=>{
   if(!DOC) return;
   saveEdits();
@@ -1048,14 +1075,9 @@ $('previewBtn').onclick = ()=>{
   $('previewOut').textContent = text;
 };
 
-// seed one empty row + default dates + remembered buyer GSTIN
+// seed one empty row + default dates
 addRow();
-(function(){
-  $('entryDate').value=todayIso();
-  const bg=$('buyerGstin');
-  try{ bg.value = localStorage.getItem('aiocd_buyer_gstin') || DEFAULT_BUYER; }catch(e){ bg.value=DEFAULT_BUYER; }
-  bg.addEventListener('change', ()=>{ try{ localStorage.setItem('aiocd_buyer_gstin', bg.value.trim().toUpperCase()); }catch(e){} });
-})();
+$('entryDate').value=todayIso();
 recalc();
 </script>
 </body>

@@ -158,6 +158,13 @@ console.log('✓ empty invoice → flagged');
     .forEach(n => assert.strictEqual(gas.stripsPerBox_(n).factor, webSb(n), n));
   assert.strictEqual(gas.stripsPerBox_('BETNOVATE-N X20G').found, true);
   assert.strictEqual(gas.stripsPerBox_('CCM TAB').found, false);
+  // Star packs (Modi Mundipharma): "10*10" / "10 * 10" / "2*6"; a footnote star is not a pack
+  [['DILCONTIN XL 90 TAB 10*10 S', 10], ['PYRICONTIN TABLETS 10 * 10', 10], ['FLUIMUCIL TABLETS (Effervescent) 2*6 `s', 2],
+   ['TAMCONTIN 0.4 TABLETS 10*10 S', 10], ['ABC TAB 15×10', 15]]
+    .forEach(([n, f]) => { assert.strictEqual(gas.stripsPerBox_(n).factor, f, n); assert.strictEqual(gas.stripsPerBox_(n).found, true, n); });
+  assert.strictEqual(gas.stripsPerBox_('DOLO 650*').found, false);
+  assert.strictEqual(gas.stripsPerBox_('CEBOCONTIN - 200 TAB').found, false);
+  console.log('✓ star packs like 10*10 convert too; a footnote star does not');
   assert.strictEqual(gas.COMPANIES['Purchase Invoices/GSK Invoice'].packToStrips, true);
   console.log('✓ strips-per-box rule same as the old web GSK importer; enabled for GSK only');
 }

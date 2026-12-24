@@ -48,11 +48,13 @@ function toGridItem_(it) {
 /**
  * Strips per box from the pack written in a product name, e.g. "AUGMENTIN 625 DUO TAB 10X6" → 10.
  * The number before the LAST "X" ("20X7" → 20, "1X10G" → 1), as the old web GSK importer did.
- * Returns {factor, found}; found=false when the text has no pack like "10X6" or "X20G" at all.
+ * Some suppliers (e.g. Modi Mundipharma) write the pack with a star instead: "10*10", "10 * 10", "2*6" → 10, 10, 2.
+ * A star (or ×) counts only between two numbers, so a footnote star like "DOLO 650*" is not a pack.
+ * Returns {factor, found}; found=false when the text has no pack like "10X6", "10*10" or "X20G" at all.
  */
 function stripsPerBox_(s) {
   s = String(s || '');
-  const ms = [...s.matchAll(/(\d+)\s*[Xx]/g)];
+  const ms = [...s.matchAll(/(\d+)\s*(?:[Xx]|[*×](?=\s*\d))/g)];
   if (ms.length) { const f = parseInt(ms[ms.length - 1][1], 10); return { factor: f > 0 ? f : 1, found: true }; }
   return { factor: 1, found: /[Xx]\s*\d/.test(s) }; // "X20G" / "X1": a single unit, nothing to convert
 }
@@ -139,7 +141,7 @@ function convertInvoice_(inv, profile, labelName, buyerGstin, entryIso) {
   const billedTotals = items === asBilled ? out.totals : buildAiocd(asBilled, H).totals;
   const checks = validate_(inv, raw, asBilled, H, billedTotals, buyerGstin);
   if (packs) packs.forEach((p, i) => {
-    if (!p.found) checks.push('Row ' + (i + 1) + ' (' + (items[i].name || '?').slice(0, 30) + '): no box size like 10X6 in the name, left per box');
+    if (!p.found) checks.push('Row ' + (i + 1) + ' (' + (items[i].name || '?').slice(0, 30) + '): no box size like 10X6 or 10*10 in the name, left per box');
   });
   return { text: out.text, totals: out.totals, H: H, items: items, checks: checks };
 }

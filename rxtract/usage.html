@@ -53,6 +53,7 @@
   </div>
   <div id="out" style="display:none">
     <div class="card"><div class="tiles" id="tiles"></div></div>
+    <div class="card"><h2>Who uses it</h2><div class="tablewrap"><table id="parties"></table></div></div>
     <div class="card"><h2>By day</h2><div class="tablewrap"><table id="daily"></table></div></div>
     <div class="card"><h2>Latest requests</h2><div class="tablewrap"><table id="recent"></table></div></div>
   </div>
@@ -90,7 +91,7 @@ function render(j) {
   $('tiles').innerHTML = [
     ['Today', int(today.requests), int(today.ok) + ' OK · ' + int(today.visitors) + ' visitor(s)'],
     ['Requests (' + days.length + ' days)', int(total), int(sum('ok')) + ' OK · ' + int(sum('errors')) + ' failed · ' + int(sum('limited')) + ' limited'],
-    ['Invoices read', int(sum('invoices')), int(sum('items')) + ' line items'],
+    ['Invoices read', int(sum('invoices')), int(sum('items')) + ' line items · ' + int((j.parties || []).length) + ' parties in all'],
     ['Est. Gemini cost', usd(sum('cost_usd')), 'today ' + usd(today.cost_usd) + ' · ' + int(sum('tokens_in') + sum('tokens_out')) + ' tokens'],
   ].map(t => '<div class="tile"><span>' + t[0] + '</span><b>' + t[1] + '</b><br><small>' + t[2] + '</small></div>').join('');
 
@@ -101,8 +102,16 @@ function render(j) {
       '</td><td class="n">' + int(d.tokens_in) + ' / ' + int(d.tokens_out) + '</td><td class="n">' + usd(d.cost_usd) + '</td><td>' + esc(kinds(d)) + '</td></tr>').join('') +
     (total ? '' : '<tr><td colspan="11" style="color:var(--muted)">No conversions in this period.</td></tr>') + '</tbody>';
 
-  $('recent').innerHTML = '<thead><tr><th>Time (IST)</th><th>Status</th><th>Visitor</th><th>Country</th><th>File</th><th class="n">Size</th><th class="n">Invoices</th><th class="n">Items</th><th>Model</th><th class="n">Tokens</th><th class="n">Cost</th><th class="n">Secs</th><th>Error</th></tr></thead><tbody>' +
-    j.recent.map(e => '<tr><td>' + ist(e.at) + '</td><td class="st-' + esc(e.status) + '">' + esc(e.status) + '</td><td title="Salted hash of the IP address">' + esc(e.ip) +
+  const parties = j.parties || [];
+  const istDay = iso => iso ? new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  $('parties').innerHTML = '<thead><tr><th>Party (billed to)</th><th>GSTIN</th><th class="n">Invoices</th><th>First used</th><th>Last used</th></tr></thead><tbody>' +
+    parties.map(p => '<tr><td>' + esc(p.name || '—') + '</td><td>' + esc(p.gstin || '—') + '</td><td class="n">' + int(p.invoices) +
+      '</td><td>' + istDay(p.first) + '</td><td>' + ist(p.last) + '</td></tr>').join('') +
+    (parties.length ? '' : '<tr><td colspan="5" style="color:var(--muted)">No parties recorded yet. Each converted invoice adds the party it is billed to.</td></tr>') + '</tbody>';
+  const billedTo = e => (e.parties || []).map(p => p.name || p.gstin).join(', ');
+
+  $('recent').innerHTML = '<thead><tr><th>Time (IST)</th><th>Status</th><th>Billed to</th><th>Visitor</th><th>Country</th><th>File</th><th class="n">Size</th><th class="n">Invoices</th><th class="n">Items</th><th>Model</th><th class="n">Tokens</th><th class="n">Cost</th><th class="n">Secs</th><th>Error</th></tr></thead><tbody>' +
+    j.recent.map(e => '<tr><td>' + ist(e.at) + '</td><td class="st-' + esc(e.status) + '">' + esc(e.status) + '</td><td>' + esc(billedTo(e)) + '</td><td title="Salted hash of the IP address">' + esc(e.ip) +
       '</td><td>' + esc(e.country) + '</td><td>' + esc(String(e.kind || '').toUpperCase()) + '</td><td class="n">' + kb(e.bytes) + '</td><td class="n">' + int(e.invoices) +
       '</td><td class="n">' + int(e.items) + '</td><td>' + esc(e.model) + '</td><td class="n">' + int((e.tokens || {}).input + (e.tokens || {}).output) +
       '</td><td class="n">' + usd(e.cost) + '</td><td class="n">' + ((e.ms || 0) / 1000).toFixed(1) + '</td><td class="err">' + esc(e.error) + '</td></tr>').join('') + '</tbody>';

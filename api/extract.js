@@ -7,7 +7,7 @@
           sizes = for kind=image, the byte length of each page image, comma-separated, in page order: the body is
                   those images one after another (a multi-page invoice photographed page by page, ≤ 10 pages).
                   Without sizes the body is one image.
-          buyer = buyer GSTIN (optional)   ext = original extension, for the usage stats only
+          buyer = buyer GSTIN (optional; invoices without it are read for any buyer)   ext = original extension, for the usage stats only
           doc = note, side = debit | credit   → read debit / credit notes instead (rxtract/match.html)
    Answers {document_type, invoices[], model} — the same JSON the Gmail automation gets — and the
    browser turns it into AIOCD rows with the automation's convertInvoice_ (copied into convert.html).
@@ -20,7 +20,25 @@ const usage = require('./_usage');
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const MAX_PAGES = 10;
-const DEFAULT_BUYER = '23AAZFA9766E1ZW';
+const DEFAULT_BUYER = '23AAZFA9766E1ZW';   // notes only: the match page compares against our own debit notes
+
+/** Who the invoices are billed to: [{gstin, name, invoices}], one per party, for the usage list of parties. */
+function partiesOf(invoices) {
+  const by = new Map();
+  invoices.forEach(inv => {
+    if (!inv) return;
+    const g = String(inv.buyer_gstin || '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+    const gstin = /^[0-9]{2}[0-9A-Z]{13}$/.test(g) ? g : '';
+    const name = String(inv.buyer_name || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (!gstin && !name) return;
+    const key = gstin || 'name:' + name.toUpperCase();
+    const p = by.get(key) || { key, gstin, name, invoices: 0 };
+    if (!p.name && name) p.name = name;
+    p.invoices++;
+    by.set(key, p);
+  });
+  return [...by.values()];
+}
 
 /** Split a kind=image body into its page images (see `sizes` above). → [{bytes, mime}] or an error message. */
 function splitPages(body, sizesParam) {
@@ -91,8 +109,8 @@ module.exports = async function handler(req, res) {
   const q = new URL(req.url, 'http://x').searchParams;
   const kind = ['text', 'image'].includes(q.get('kind')) ? q.get('kind') : 'pdf';
   const buyerIn = String(q.get('buyer') || '').trim().toUpperCase();
-  const buyer = /^[0-9A-Z]{15}$/.test(buyerIn) ? buyerIn : DEFAULT_BUYER;
   const isNote = q.get('doc') === 'note';
+  const buyer = /^[0-9A-Z]{15}$/.test(buyerIn) ? buyerIn : isNote ? DEFAULT_BUYER : '';
   const side = q.get('side') === 'debit' ? 'debit' : 'credit';
   const ext = String(q.get('ext') || kind).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
   const ip = usage.ipHash(usage.clientIp(req));
@@ -140,6 +158,7 @@ module.exports = async function handler(req, res) {
     Object.assign(entry, {
       status: 'ok', model: r.model, tokens: r.usage, invoices: invoices.length,
       items: invoices.reduce((n, inv) => n + ((inv && inv.items) || []).length, 0),
+      parties: partiesOf(invoices),
     });
     return finish(200, { document_type: r.out.document_type || 'invoice', invoices, model: r.model });
   } catch (e) {

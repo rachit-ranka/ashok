@@ -5,11 +5,14 @@
    but the per-visitor limits are off and /rxtract/usage has nothing to show.
 
    Only metadata is kept: time, country, a salted hash of the IP, file type and size, how many
-   invoices/items were read, status, model, tokens and the estimated cost. Never the file or its contents.
+   invoices/items were read, status, model, tokens and the estimated cost, plus the name and GSTIN
+   of the party each invoice is billed to (who uses the converter). Never the file or its line items.
 
    Keys:  aiocd:day:YYYY-MM-DD   hash of counters for that day (kept 400 days)
           aiocd:log              list of the last 5000 requests (JSON, newest first)
           aiocd:ip:YYYY-MM-DD:h  requests from one IP that day (limit counter, kept 2 days)
+          aiocd:party:{uses,name,first,last}  per party (GSTIN, or "name:<NAME>" when none is printed):
+                                 invoices converted, name, first and last use (kept)
    ============================================================ */
 const crypto = require('crypto');
 
@@ -93,19 +96,26 @@ async function record(entry) {
     ['EXPIRE', dk + ':visitors', 400 * 86400],
     ['LPUSH', 'aiocd:log', JSON.stringify(entry)],
     ['LTRIM', 'aiocd:log', 0, LOG_KEEP - 1],
-  ]);
+  ].concat(...(entry.parties || []).map(p => [
+    ['HINCRBY', 'aiocd:party:uses', p.key, p.invoices || 1],
+    ['HSETNX', 'aiocd:party:first', p.key, entry.at],
+    ['HSET', 'aiocd:party:last', p.key, entry.at],
+  ].concat(p.name ? [['HSET', 'aiocd:party:name', p.key, p.name]] : []))));
 }
+
+const hashObj = flat => { const o = {}; for (let j = 0; j < (flat || []).length; j += 2) o[flat[j]] = flat[j + 1]; return o; };
 
 /** Summary for the usage page: the last `days` days of counters and the last `recent` requests. */
 async function summary(days, recent) {
-  if (!enabled()) return { enabled: false, days: [], recent: [] };
+  if (!enabled()) return { enabled: false, days: [], recent: [], parties: [] };
   const list = [];
   for (let i = 0; i < days; i++) list.push(dayIST(new Date(Date.now() - i * 86400e3)));
   const cmds = [];
   list.forEach(d => { cmds.push(['HGETALL', 'aiocd:day:' + d]); cmds.push(['PFCOUNT', 'aiocd:day:' + d + ':visitors']); });
   cmds.push(['LRANGE', 'aiocd:log', 0, recent - 1]);
+  ['uses', 'name', 'first', 'last'].forEach(f => cmds.push(['HGETALL', 'aiocd:party:' + f]));
   const r = await redis(cmds);
-  if (!r) return { enabled: true, error: 'usage store unreachable', days: [], recent: [] };
+  if (!r) return { enabled: true, error: 'usage store unreachable', days: [], recent: [], parties: [] };
   const out = list.map((d, i) => {
     const flat = r[i * 2] || [], o = { day: d, visitors: Number(r[i * 2 + 1] || 0) };
     for (let j = 0; j < flat.length; j += 2) o[flat[j]] = Number(flat[j + 1]);
@@ -113,8 +123,12 @@ async function summary(days, recent) {
     delete o.cost_micro_usd;
     return o;
   });
-  const recentRows = (r[r.length - 1] || []).map(s => { try { return JSON.parse(s); } catch (e) { return null; } }).filter(Boolean);
-  return { enabled: true, prices: { input_per_m: PRICE_IN, output_per_m: PRICE_OUT }, days: out, recent: recentRows };
+  const [uses, names, first, last] = r.slice(-4).map(hashObj);
+  const parties = Object.keys(uses).map(k => ({
+    gstin: k.startsWith('name:') ? '' : k, name: names[k] || '', invoices: Number(uses[k]) || 0, first: first[k] || '', last: last[k] || '',
+  })).sort((a, b) => (b.last > a.last ? 1 : b.last < a.last ? -1 : 0));
+  const recentRows = (r[r.length - 5] || []).map(s => { try { return JSON.parse(s); } catch (e) { return null; } }).filter(Boolean);
+  return { enabled: true, prices: { input_per_m: PRICE_IN, output_per_m: PRICE_OUT }, days: out, recent: recentRows, parties };
 }
 
 module.exports = { enabled, clientIp, ipHash, checkLimits, record, summary, dayIST };

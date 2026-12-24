@@ -39,13 +39,14 @@ const INVOICE_SCHEMA = {
     seller_name:   { type: 'STRING' },
     seller_gstin:  { type: 'STRING' },
     seller_city:   { type: 'STRING' },
+    buyer_name:    { type: 'STRING', description: 'Name of the party the invoice is billed to' },
     buyer_gstin:   { type: 'STRING' },
     is_interstate: { type: 'BOOLEAN', description: 'true if IGST is charged' },
     taxable_total: { type: 'NUMBER', nullable: true, description: 'Total taxable value printed on the invoice' },
     grand_total:   { type: 'NUMBER', nullable: true, description: 'Final invoice amount payable printed on the invoice' },
     items:         { type: 'ARRAY', items: ITEM_SCHEMA },
   },
-  required: ['invoice_no', 'invoice_date', 'seller_name', 'seller_gstin', 'seller_city', 'buyer_gstin',
+  required: ['invoice_no', 'invoice_date', 'seller_name', 'seller_gstin', 'seller_city', 'buyer_name', 'buyer_gstin',
              'is_interstate', 'taxable_total', 'grand_total', 'items'],
 };
 
@@ -58,11 +59,13 @@ const RESPONSE_SCHEMA = {
   required: ['document_type', 'invoices'],
 };
 
-/** Same rules as extractionPrompt_ in Gemini.gs. kind 'text' = a CSV/Excel export, given as text;
+/** Same rules as extractionPrompt_ in Gemini.gs. With no buyerGstin (the public web converter) the
+    invoice is read for whoever it is billed to. kind 'text' = a CSV/Excel export, given as text;
     'image' = photos or screenshots, `pages` of them (web converter only). */
 function extractionPrompt(buyerGstin, kind, pages) {
   const lines = [
-    'You are reading an Indian pharmaceutical GST purchase invoice (PDF) that a supplier sent to the buyer whose GSTIN is ' + buyerGstin + '.',
+    'You are reading an Indian pharmaceutical GST purchase invoice (PDF) that a supplier sent to ' +
+      (buyerGstin ? 'the buyer whose GSTIN is ' + buyerGstin + '.' : 'its buyer (the party it is billed to).'),
     'Extract every invoice in the file and every product line item. Rules:',
     '- Read every page. Items can continue across pages. Skip repeated column headers, subtotal, total, "carried forward", tax-summary and HSN-summary rows.',
     '- qty = billed/charged quantity only. free = free/scheme/bonus quantity (0 if none). "10+2" means qty 10, free 2.',
@@ -75,7 +78,7 @@ function extractionPrompt(buyerGstin, kind, pages) {
     '- expiry as MM/YYYY. invoice_date as YYYY-MM-DD (Indian invoices print dates as DD/MM/YYYY).',
     '- Numbers only, no currency symbols or thousand separators.',
     '- Never guess. If a value is not printed, use null for numbers and "" for text.',
-    '- The seller is the party issuing the invoice, never the buyer ' + buyerGstin + '.',
+    '- The seller is the party issuing the invoice, never the buyer ' + (buyerGstin || 'it is billed to') + '.',
     '- If the file is a credit note, set document_type "credit_note"; if it is not an invoice at all (statement, price list, order), set "other" and return an empty invoices array.',
   ];
   if (kind === 'text') {

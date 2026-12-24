@@ -7,7 +7,7 @@ let geminiMode = 'ok';
 const INVOICE = {
   document_type: 'invoice',
   invoices: [{ invoice_no: 'SI/24/0091', invoice_date: '2026-11-28', seller_name: 'CIPLA LTD', seller_gstin: '23ABCDE1234F1Z5',
-    seller_city: 'Indore', buyer_gstin: '23AAZFA9766E1ZW', is_interstate: false, taxable_total: 1734, grand_total: 1820.7,
+    seller_city: 'Indore', buyer_name: 'ASHOK TRADERS', buyer_gstin: '23AAZFA9766E1ZW', is_interstate: false, taxable_total: 1734, grand_total: 1820.7,
     items: [{ name: 'AZEE 500 TAB', pack: '3S', hsn: '30042019', batch: 'B123', expiry: '04/2028', mrp: 119.5, ptr: 91.04,
       pts: 86.7, qty: 20, free: 2, discount_pct: 0, discount_value: null, gst_rate: 5, taxable_value: 1734 }] }],
 };
@@ -47,6 +47,8 @@ const upstash = http.createServer((req, res) => {
         case 'INCR': db.set(key, (v || 0) + 1); return { result: db.get(key) };
         case 'EXPIRE': return { result: 1 };
         case 'HINCRBY': { const h = v || {}; h[a[0]] = (h[a[0]] || 0) + Number(a[1]); db.set(key, h); return { result: h[a[0]] }; }
+        case 'HSET': { const h = v || {}; h[a[0]] = String(a[1]); db.set(key, h); return { result: 1 }; }
+        case 'HSETNX': { const h = v || {}; if (h[a[0]] != null) return { result: 0 }; h[a[0]] = String(a[1]); db.set(key, h); return { result: 1 }; }
         case 'HGET': return { result: v && v[a[0]] != null ? String(v[a[0]]) : null };
         case 'HGETALL': return { result: v ? Object.entries(v).flat().map(String) : [] };
         case 'PFADD': { const s = v || new Set(); a.forEach(x => s.add(x)); db.set(key, s); return { result: 1 }; }
@@ -98,7 +100,8 @@ const listen = s => new Promise(r => s.listen(0, () => r(s.address().port)));
   g = calls.gemini.pop();
   assert(g.body.contents[0].parts[0].text.startsWith('### Sheet: Sheet1'));
   assert(g.body.contents[0].parts[1].text.includes('spreadsheet / CSV'));
-  assert(g.body.contents[0].parts[1].text.includes('23AAZFA9766E1ZW'), 'invalid buyer GSTIN falls back to the default');
+  assert(!g.body.contents[0].parts[1].text.includes('23AAZFA9766E1ZW'), 'no valid buyer GSTIN: read for any buyer, not Ashok');
+  assert(g.body.contents[0].parts[1].text.includes('its buyer (the party it is billed to)'));
   console.log('✓ CSV/Excel text → Gemini text part');
 
   // 2a) Photos (web only): the type comes from the bytes, sent inline with the photo hint; the PDF prompt is unchanged
@@ -185,6 +188,14 @@ const listen = s => new Promise(r => s.listen(0, () => r(s.address().port)));
   assert.strictEqual(u.recent.length, 17);
   assert(!JSON.stringify(u.recent).includes('AZEE'), 'no file contents in the log');
   assert(u.recent.every(e => /^[0-9a-f]{12}$/.test(e.ip)), 'IPs are hashed');
+  // Who uses it: the party each invoice is billed to (name + GSTIN), counted per invoice
+  assert.strictEqual(u.parties.length, 1, JSON.stringify(u.parties));
+  assert.strictEqual(u.parties[0].gstin, '23AAZFA9766E1ZW');
+  assert.strictEqual(u.parties[0].name, 'ASHOK TRADERS');
+  assert.strictEqual(u.parties[0].invoices, 7);   // the 2 note reads (match page) record no party
+  assert(u.parties[0].first && u.parties[0].first <= u.parties[0].last);
+  assert(u.recent.some(e => (e.parties || []).some(p => p.name === 'ASHOK TRADERS')), 'recent requests show who it was billed to');
+  console.log('✓ parties: name + GSTIN of who invoices are billed to, 7 invoices (notes not counted)');
   console.log('✓ usage counted: 17 requests (other-site 403 not counted), 9 OK, tokens, cost, 1 visitor; no contents, IPs hashed');
 
   // 6) Per-IP daily limit

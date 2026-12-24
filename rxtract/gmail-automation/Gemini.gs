@@ -35,13 +35,14 @@ const INVOICE_SCHEMA = {
     seller_name:   { type: 'STRING' },
     seller_gstin:  { type: 'STRING' },
     seller_city:   { type: 'STRING' },
+    buyer_name:    { type: 'STRING', description: 'Name of the party the invoice is billed to' },
     buyer_gstin:   { type: 'STRING' },
     is_interstate: { type: 'BOOLEAN', description: 'true if IGST is charged' },
     taxable_total: { type: 'NUMBER', nullable: true, description: 'Total taxable value printed on the invoice' },
     grand_total:   { type: 'NUMBER', nullable: true, description: 'Final invoice amount payable printed on the invoice' },
     items:         { type: 'ARRAY', items: ITEM_SCHEMA },
   },
-  required: ['invoice_no', 'invoice_date', 'seller_name', 'seller_gstin', 'seller_city', 'buyer_gstin',
+  required: ['invoice_no', 'invoice_date', 'seller_name', 'seller_gstin', 'seller_city', 'buyer_name', 'buyer_gstin',
              'is_interstate', 'taxable_total', 'grand_total', 'items'],
 };
 
