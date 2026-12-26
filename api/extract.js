@@ -40,6 +40,11 @@ function partiesOf(invoices) {
   return [...by.values()];
 }
 
+/** The supplier names on the invoices, each once, for the usage list. */
+function sellersOf(invoices) {
+  return [...new Set(invoices.map(inv => String((inv && inv.seller_name) || '').replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))];
+}
+
 /** Split a kind=image body into its page images (see `sizes` above). → [{bytes, mime}] or an error message. */
 function splitPages(body, sizesParam) {
   const sizes = sizesParam == null || sizesParam === '' ? [body.length] : String(sizesParam).split(',').map(Number);
@@ -119,9 +124,10 @@ module.exports = async function handler(req, res) {
     at: new Date().toISOString(), ip, country: String(req.headers['x-vercel-ip-country'] || ''),
     doc: isNote ? side + '_note' : 'invoice', kind: ext, bytes: 0, status: 'error', invoices: 0, items: 0, model: '', tokens: { input: 0, output: 0 }, ms: 0, error: '',
   };
+  let read = null;   // the invoices read, for the usage page
   const finish = async (status, obj) => {
     entry.ms = Date.now() - started;
-    await usage.record(entry);
+    await usage.record(entry, read);
     return send(res, status, obj);
   };
 
@@ -158,8 +164,9 @@ module.exports = async function handler(req, res) {
     Object.assign(entry, {
       status: 'ok', model: r.model, tokens: r.usage, invoices: invoices.length,
       items: invoices.reduce((n, inv) => n + ((inv && inv.items) || []).length, 0),
-      parties: partiesOf(invoices),
+      parties: partiesOf(invoices), sellers: sellersOf(invoices), doc_type: String(r.out.document_type || ''),
     });
+    read = invoices;
     return finish(200, { document_type: r.out.document_type || 'invoice', invoices, model: r.model });
   } catch (e) {
     entry.error = String(e.message || e).slice(0, 300);

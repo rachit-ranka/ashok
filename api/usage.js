@@ -1,7 +1,8 @@
 /* ============================================================
    GET /api/usage — usage of the web converter, for rxtract/usage.html.
    Needs the USAGE_TOKEN environment variable; send it as "Authorization: Bearer <token>".
-   Query: days (default 30, max 400), recent (default 200, max 5000).
+   Query: days (default 30, max 400), recent (default 200, max 5000);
+          or id = a request's `id` → what was read from its invoices (kept 90 days).
    ============================================================ */
 const crypto = require('crypto');
 const usage = require('./_usage');
@@ -26,6 +27,12 @@ module.exports = async function handler(req, res) {
   const auth = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!tokenOk(auth)) return send(res, 401, { error: 'Wrong usage token.' });
   const q = new URL(req.url, 'http://x').searchParams;
+  if (q.has('id')) {
+    const id = q.get('id');
+    if (!/^[0-9a-f-]{36}$/.test(id)) return send(res, 400, { error: 'Bad id.' });
+    const d = await usage.detail(id);
+    return send(res, d.error ? 502 : 200, d);
+  }
   const clamp = (v, d, max) => Math.max(1, Math.min(max, parseInt(v, 10) || d));
   return send(res, 200, await usage.summary(clamp(q.get('days'), 30, 400), clamp(q.get('recent'), 200, 5000)));
 };

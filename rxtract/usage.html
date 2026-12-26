@@ -33,6 +33,11 @@
   td.n,th.n{text-align:right}
   td.err{color:var(--err);white-space:normal;max-width:360px}
   .st-ok{color:var(--ok)} .st-error{color:var(--err)} .st-limited{color:var(--warn)}
+  .lnk{background:none;border:0;color:var(--accent);padding:0;font-size:12.5px;font-weight:600}
+  tr.detail>td{background:var(--field);padding:12px 14px;white-space:normal}
+  .inv{margin-bottom:14px} .inv:last-child{margin-bottom:0}
+  .inv p{margin:0 0 6px} .inv .muted{color:var(--muted)}
+  .bad{color:var(--err)} .good{color:var(--ok)}
   .msg{color:var(--muted);margin-top:10px;font-size:12.5px}
   .msg.bad{color:var(--err)}
 </style>
@@ -55,7 +60,7 @@
     <div class="card"><div class="tiles" id="tiles"></div></div>
     <div class="card"><h2>Who uses it</h2><div class="tablewrap"><table id="parties"></table></div></div>
     <div class="card"><h2>By day</h2><div class="tablewrap"><table id="daily"></table></div></div>
-    <div class="card"><h2>Latest requests</h2><div class="tablewrap"><table id="recent"></table></div></div>
+    <div class="card"><h2>Latest requests</h2><p class="msg" style="margin:0 0 10px">View shows the products read from a converted invoice, for 90 days. It is what the reader returned, before any edits made on the page.</p><div class="tablewrap"><table id="recent"></table></div></div>
   </div>
 </div>
 <script>
@@ -110,13 +115,46 @@ function render(j) {
     (parties.length ? '' : '<tr><td colspan="5" style="color:var(--muted)">No parties recorded yet. Each converted invoice adds the party it is billed to.</td></tr>') + '</tbody>';
   const billedTo = e => (e.parties || []).map(p => p.name || p.gstin).join(', ');
 
-  $('recent').innerHTML = '<thead><tr><th>Time (IST)</th><th>Status</th><th>Billed to</th><th>Visitor</th><th>Country</th><th>File</th><th class="n">Size</th><th class="n">Invoices</th><th class="n">Items</th><th>Model</th><th class="n">Tokens</th><th class="n">Cost</th><th class="n">Secs</th><th>Error</th></tr></thead><tbody>' +
-    j.recent.map(e => '<tr><td>' + ist(e.at) + '</td><td class="st-' + esc(e.status) + '">' + esc(e.status) + '</td><td>' + esc(billedTo(e)) + '</td><td title="Salted hash of the IP address">' + esc(e.ip) +
+  $('recent').innerHTML = '<thead><tr><th>Time (IST)</th><th>Status</th><th>Products</th><th>Billed to</th><th>Company (supplier)</th><th>Visitor</th><th>Country</th><th>File</th><th class="n">Size</th><th class="n">Invoices</th><th class="n">Items</th><th>Model</th><th class="n">Tokens</th><th class="n">Cost</th><th class="n">Secs</th><th>Error</th></tr></thead><tbody>' +
+    j.recent.map(e => '<tr><td>' + ist(e.at) + '</td><td class="st-' + esc(e.status) + '">' + esc(e.status) + '</td><td>' + (e.id ? '<button class="lnk" data-id="' + esc(e.id) + '">View</button>' : '') + '</td><td>' + esc(billedTo(e)) +
+      '</td><td>' + esc((e.sellers || []).join(', ')) + (e.doc_type && e.doc_type !== 'invoice' ? ' <span class="st-limited">(' + esc(e.doc_type.replace('_', ' ')) + ')</span>' : '') + '</td><td title="Salted hash of the IP address">' + esc(e.ip) +
       '</td><td>' + esc(e.country) + '</td><td>' + esc(String(e.kind || '').toUpperCase()) + '</td><td class="n">' + kb(e.bytes) + '</td><td class="n">' + int(e.invoices) +
       '</td><td class="n">' + int(e.items) + '</td><td>' + esc(e.model) + '</td><td class="n">' + int((e.tokens || {}).input + (e.tokens || {}).output) +
       '</td><td class="n">' + usd(e.cost) + '</td><td class="n">' + ((e.ms || 0) / 1000).toFixed(1) + '</td><td class="err">' + esc(e.error) + '</td></tr>').join('') + '</tbody>';
   $('out').style.display = '';
 }
+const num = n => n == null || n === '' ? '' : Number(n).toLocaleString('en-IN', { maximumFractionDigits: 4 });
+function invoiceHtml(inv) {
+  const items = inv.items || [], vals = items.map(i => i.taxable_value);
+  let check = '';
+  if (inv.taxable_total != null && vals.length && vals.every(v => v != null)) {
+    const sum = vals.reduce((a, v) => a + v, 0), ok = Math.abs(sum - inv.taxable_total) <= 1;
+    check = ' · <span class="' + (ok ? 'good' : 'bad') + '">lines add up to ₹' + num(+sum.toFixed(2)) + (ok ? ', matches' : ', does not match') + ' the printed taxable total</span>';
+  }
+  const cols = [['name', 'Product'], ['pack', 'Pack'], ['hsn', 'HSN'], ['batch', 'Batch'], ['expiry', 'Expiry'], ['qty', 'Qty', 1], ['free', 'Free', 1],
+    ['mrp', 'MRP', 1], ['ptr', 'PTR', 1], ['pts', 'Rate', 1], ['discount_pct', 'Disc %', 1], ['discount_value', 'Disc ₹', 1], ['gst_rate', 'GST %', 1], ['taxable_value', 'Taxable', 1]];
+  return '<div class="inv"><p><b>' + esc(inv.seller_name || 'Unknown supplier') + '</b> <span class="muted">' + esc(inv.seller_gstin) + '</span> → <b>' + esc(inv.buyer_name || 'Unknown buyer') +
+    '</b> <span class="muted">' + esc(inv.buyer_gstin) + '</span><br>Invoice ' + esc(inv.invoice_no || '—') + ' · ' + esc(inv.invoice_date || 'no date') + ' · taxable ₹' + (num(inv.taxable_total) || '—') +
+    ' · total ₹' + (num(inv.grand_total) || '—') + check + '</p><div class="tablewrap"><table><thead><tr>' + cols.map(c => '<th' + (c[2] ? ' class="n"' : '') + '>' + c[1] + '</th>').join('') + '</tr></thead><tbody>' +
+    items.map(i => '<tr>' + cols.map(c => c[2] ? '<td class="n">' + num(i[c[0]]) + '</td>' : '<td>' + esc(i[c[0]]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></div>';
+}
+$('recent').addEventListener('click', async ev => {
+  const b = ev.target.closest('button[data-id]');
+  if (!b) return;
+  const tr = b.closest('tr');
+  if (tr.nextElementSibling && tr.nextElementSibling.className === 'detail') { tr.nextElementSibling.remove(); b.textContent = 'View'; return; }
+  b.disabled = true;
+  let html;
+  try {
+    const r = await fetch('/api/usage?id=' + b.dataset.id, { headers: { authorization: 'Bearer ' + $('token').value.trim() } });
+    const j = await r.json();
+    html = !r.ok ? esc(j.error || 'HTTP ' + r.status) : !j.invoices ? 'No longer kept (details are deleted after ' + j.keep_days + ' days).' : j.invoices.filter(Boolean).map(invoiceHtml).join('');
+  } catch (e) { html = 'Could not load the details.'; }
+  b.disabled = false; b.textContent = 'Hide';
+  const d = document.createElement('tr'); d.className = 'detail';
+  d.innerHTML = '<td colspan="' + tr.children.length + '">' + html + '</td>';
+  tr.after(d);
+});
 $('load').onclick = load;
 $('token').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
 if ($('token').value) load();

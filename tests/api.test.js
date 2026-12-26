@@ -45,6 +45,8 @@ const upstash = http.createServer((req, res) => {
       const v = db.get(key);
       switch (cmd) {
         case 'INCR': db.set(key, (v || 0) + 1); return { result: db.get(key) };
+        case 'SET': assert.deepStrictEqual(a.slice(1), ['EX', 90 * 86400]); db.set(key, a[0]); return { result: 'OK' };
+        case 'GET': return { result: v == null ? null : v };
         case 'EXPIRE': return { result: 1 };
         case 'HINCRBY': { const h = v || {}; h[a[0]] = (h[a[0]] || 0) + Number(a[1]); db.set(key, h); return { result: h[a[0]] }; }
         case 'HSET': { const h = v || {}; h[a[0]] = String(a[1]); db.set(key, h); return { result: 1 }; }
@@ -80,6 +82,8 @@ const listen = s => new Promise(r => s.listen(0, () => r(s.address().port)));
     headers: Object.assign({ 'content-type': 'application/octet-stream' }, headers || {}) })
     .then(async r => ({ status: r.status, json: await r.json() }));
   const pdf = Buffer.from('%PDF-1.4 fake pdf bytes');
+  const logged = [], log = console.log;
+  console.log = (...a) => { logged.push(a.join(' ')); log(...a); };
 
   // 1) PDF → Gemini gets the PDF inline + the automation's prompt; the answer comes back as-is
   let r = await post('kind=pdf&ext=pdf&buyer=23AAZFA9766E1ZW', pdf);
@@ -197,6 +201,22 @@ const listen = s => new Promise(r => s.listen(0, () => r(s.address().port)));
   assert(u.recent.some(e => (e.parties || []).some(p => p.name === 'ASHOK TRADERS')), 'recent requests show who it was billed to');
   console.log('✓ parties: name + GSTIN of who invoices are billed to, 7 invoices (notes not counted)');
   console.log('✓ usage counted: 17 requests (other-site 403 not counted), 9 OK, tokens, cost, 1 visitor; no contents, IPs hashed');
+
+  // 5b) What was read from each invoice: supplier in the list, line items by id, token-protected, not in the Vercel log
+  const auth = { headers: { authorization: 'Bearer seecret' } };
+  const withId = u.recent.filter(e => e.id);
+  assert.strictEqual(withId.length, 7, 'the 7 converted invoices; not the notes or the failures');
+  assert(withId.every(e => e.sellers[0] === 'CIPLA LTD' && e.doc_type === 'invoice'));
+  const d = await (await fetch(base + '/api/usage?id=' + withId[0].id, auth)).json();
+  assert.deepStrictEqual(d.invoices, INVOICE.invoices);
+  assert.strictEqual((await fetch(base + '/api/usage?id=' + withId[0].id)).status, 401);
+  assert.strictEqual((await fetch(base + '/api/usage?id=x', auth)).status, 400);
+  db.delete('aiocd:inv:' + withId[0].id);   // expired
+  assert.strictEqual((await (await fetch(base + '/api/usage?id=' + withId[0].id, auth)).json()).invoices, null);
+  const vercelLog = logged.filter(l => l.startsWith('aiocd-usage '));
+  assert.strictEqual(vercelLog.length, 17);
+  assert(!vercelLog.some(l => /AZEE|CIPLA/.test(l)), 'no supplier or line items in the Vercel log');
+  console.log('✓ invoice details: supplier listed, products by id, 401 without the token, kept 90 days, not in the Vercel log');
 
   // 6) Per-IP daily limit
   process.env.AIOCD_LIMIT_PER_IP_DAY = '10';   // 10 requests so far passed the upload checks

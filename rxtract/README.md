@@ -53,13 +53,20 @@ Redeploy after changing variables.
 
 ## Usage
 
-Each conversion writes one `aiocd-usage {...}` line to the Vercel function log (project → **Logs**):
-time, country, a salted hash of the IP, file type and size, invoices and items read, status, model,
-tokens and estimated cost. Never the file or anything read from it. Vercel keeps these logs only
+`/rxtract/usage` (enter the `USAGE_TOKEN`) lists every conversion: the firm billed, the supplier, a salted
+hash of the IP, file type, status and cost. **View** on a row shows the products read from the invoice and
+whether the lines add up to the printed taxable total. These details are deleted after 90 days
+(`DETAIL_DAYS` in `api/_usage.js`); the list keeps the latest 5000 requests. The uploaded file is never kept,
+and the match page's notes are only counted. If what is kept changes, update the privacy wording in
+`convert.html` and `index.html` too.
+
+Each conversion also writes one `aiocd-usage {...}` line to the Vercel function log (project → **Logs**):
+time, country, a salted hash of the IP, file type and size, invoices and items read, the party billed, status,
+model, tokens and estimated cost. Never the file, the supplier or the line items. Vercel keeps these logs only
 briefly, so for spend over time use the Gemini key's usage page in Google AI Studio.
 
-(Optional, not set up: connecting **Upstash for Redis** under Vercel → Storage adds
-`KV_REST_API_URL` / `KV_REST_API_TOKEN`; the code then also keeps daily counters, enforces
+(This needs **Upstash for Redis**, connected under Vercel → Storage, which adds
+`KV_REST_API_URL` / `KV_REST_API_TOKEN`. With it the code also keeps daily counters, enforces
 `AIOCD_LIMIT_PER_IP_DAY` / `AIOCD_LIMIT_TOTAL_DAY`, and fills the `/rxtract/usage` page, which needs
 a `USAGE_TOKEN` variable.)
 
